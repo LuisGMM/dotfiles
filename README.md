@@ -49,6 +49,28 @@ To use i3, you can install it with `make i3`, can log out and, at the time to
 login, click on the settings wheel and select i3.
 Also, to change the appearance to a black theme use `lxappearance`.
 
+This also deploys the `i3blocks` status bar (`.config/i3blocks`), whose blocks
+show CPU/GPU temperatures, fan RPM and NVMe temperature. It adds you to the
+`video` group, which the fan button below needs.
+
+### Legion fan control
+
+Only for the Lenovo Legion 5 Pro. Fans ship far too conservative — they sit
+around 3500 RPM with the CPU at 80C, and top out near 6000.
+
+```bash
+make legion
+```
+
+Installs the `legion-laptop` kernel module **via DKMS** (without it a kernel
+upgrade silently leaves you with no fan control at all), the `legiond` daemon
+that reapplies the curve, an aggressive fan curve, and a udev rule so
+left-clicking the `FAN` block in the bar forces maximum RPM.
+
+See [legion/README.md](legion/README.md) for the details worth knowing —
+including why the max-fan toggle needs custom power mode, and why the stock
+`legiond` Makefile fails to link.
+
 ### Links
 
 

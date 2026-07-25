@@ -79,12 +79,21 @@ neovim_tex:
 .PHONY: i3
 i3:
 	@sudo apt update && \
-	sudo apt install i3 brightnessctl maim xclip copyq xdotool blueman -y && \
+	sudo apt install i3 i3blocks brightnessctl maim xclip copyq xdotool blueman lm-sensors -y && \
 	sudo usermod -aG video $$USER && \
 	cp -r ./.config/i3 ~/.config && \
 	cp -r ./.config/i3status ~/.config && \
+	cp -r ./.config/i3blocks ~/.config && \
+	chmod +x ~/.config/i3blocks/scripts/* && \
 	cp ./.config/gtk-3.0/settings.ini ~/.config/gtk-3.0/settings.ini && \
 	gsettings set org.gnome.desktop.interface color-scheme prefer-dark
+
+
+# Ventiladores del Lenovo Legion: modulo por DKMS, legiond y curva agresiva.
+# El boton de maximo de la barra depende del grupo "video", que da 'make i3'.
+.PHONY: legion
+legion:
+	@sudo ./legion/install.sh
 
 
 .PHONY: chrome
