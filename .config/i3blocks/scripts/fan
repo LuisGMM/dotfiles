@@ -35,21 +35,27 @@ fi
 
 # Clic izquierdo: toggle maximo. Requiere la regla udev (fan_fullspeed +
 # powermode escribibles por el grupo video).
+CLICKED=""
 if [ "$BLOCK_BUTTON" = "1" ]; then
     if [ -w "$FULLSPEED" ] && [ -w "$POWERMODE" ]; then
-        if [ "$(cat "$FULLSPEED" 2>/dev/null)" = "1" ]; then
+        # Se decide por el fichero de estado, no releyendo el hardware: justo
+        # despues de cambiar el powermode la EC tarda en asentarse y devuelve
+        # valores viejos.
+        if [ -f "$PREVMODE" ]; then
             # Salir: apagar maximo y volver al modo que hubiera antes.
             echo 0 > "$FULLSPEED"
             PREV=$(cat "$PREVMODE" 2>/dev/null)
             [ -n "$PREV" ] || PREV=3   # performance por defecto
             echo "$PREV" > "$POWERMODE"
             rm -f "$PREVMODE"
+            CLICKED=off
         else
             # Entrar: recordar el modo actual antes de saltar a custom.
             cat "$POWERMODE" > "$PREVMODE" 2>/dev/null
             echo "$PM_CUSTOM" > "$POWERMODE"
             # powermode_store ya hace msleep(500), no hace falta esperar mas.
             echo 1 > "$FULLSPEED"
+            CLICKED=on
         fi
     else
         echo "$(date -Iseconds) fan: falta regla udev (fan_fullspeed/powermode)" >> "$LOG"
@@ -59,7 +65,24 @@ fi
 RPM1=$(cat "$H/fan1_input" 2>/dev/null)
 RPM2=$(cat "$H/fan2_input" 2>/dev/null)
 CPU=$(($(cat "$H/temp1_input" 2>/dev/null) / 1000))
-MAX=$(cat "$FULLSPEED" 2>/dev/null)
+
+# fan_fullspeed NO se lee en cada tick: va por WMI y el driver escribe una
+# linea en el log del kernel por cada lectura (43k/dia a 2s de intervalo).
+# Las RPM y temperaturas de arriba van por EC y no loguean nada.
+# El fichero PREVMODE solo existe mientras el maximo esta activo, asi que
+# sirve de indicador barato.
+if [ -n "$CLICKED" ]; then
+    # Acabamos de escribirlo nosotros: no se relee (la EC aun se esta
+    # asentando y devolveria el valor anterior).
+    [ "$CLICKED" = "on" ] && MAX=1 || MAX=0
+elif [ -f "$PREVMODE" ]; then
+    # En maximo segun el fichero: se confirma contra el hardware por si
+    # quedo huerfano (p.ej. tras reiniciar), y si es asi se limpia solo.
+    MAX=$(cat "$FULLSPEED" 2>/dev/null)
+    [ "$MAX" = "1" ] || rm -f "$PREVMODE"
+else
+    MAX=0
+fi
 
 fmt() {
     if [ "$1" -eq 0 ] 2>/dev/null; then
