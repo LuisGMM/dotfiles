@@ -1,0 +1,32 @@
+#!/bin/bash
+# Bloque SSD: temperatura del NVMe. Estrangula sobre los 80C.
+
+H=""
+for d in /sys/class/hwmon/hwmon*; do
+    if [ "$(cat "$d/name" 2>/dev/null)" = "nvme" ]; then
+        H="$d"
+        break
+    fi
+done
+
+if [ -z "$H" ]; then
+    echo "SSD N/A"
+    echo "SSD N/A"
+    echo "#888888"
+    exit 0
+fi
+
+TEMP=$(($(cat "$H/temp1_input" 2>/dev/null) / 1000))
+
+# Umbrales propios del NVMe: throttling ~80C, no la escala 70/90 de uso.
+if [ "$TEMP" -ge 78 ]; then
+    COLOR="#FF0000"
+elif [ "$TEMP" -ge 68 ]; then
+    COLOR="#FFFF00"
+else
+    COLOR="#00FF00"
+fi
+
+echo "SSD ${TEMP}°"
+echo "SSD ${TEMP}°"
+echo "$COLOR"

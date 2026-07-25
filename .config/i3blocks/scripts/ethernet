@@ -1,5 +1,16 @@
 #!/bin/bash
-IFACE=$(ip link | grep -E '^[0-9]+: (e|enp)' | head -1 | awk -F': ' '{print $2}')
+LOG="$HOME/.cache/i3blocks-timeouts.log"
+BLOCK="E"
+
+IFACE=$(timeout 1 ip link 2>/dev/null | grep -E '^[0-9]+: (e|enp)' | head -1 | awk -F': ' '{print $2}')
+if [ $? -eq 124 ]; then
+    echo "$(date -Iseconds) ethernet ip-link timed out (1s)" >> "$LOG"
+    echo "$BLOCK X"
+    echo "$BLOCK X"
+    echo "#FF0000"
+    exit 0
+fi
+
 if [ -n "$IFACE" ]; then
     STATE=$(cat /sys/class/net/$IFACE/operstate 2>/dev/null)
     if [ "$STATE" = "up" ]; then
@@ -7,7 +18,7 @@ if [ -n "$IFACE" ]; then
         if [ -n "$SPEED" ] && [ "$SPEED" != "-1" ]; then
             echo "E ($SPEED Mbit/s)"
             echo "E up"
-            echo "#00FF00"  # Verde
+            echo "#00FF00"
         else
             echo "E up"
             echo "E up"
@@ -16,7 +27,7 @@ if [ -n "$IFACE" ]; then
     else
         echo "E down"
         echo "E down"
-        echo "#FF0000"  # Rojo
+        echo "#FF0000"
     fi
 else
     echo "E N/A"

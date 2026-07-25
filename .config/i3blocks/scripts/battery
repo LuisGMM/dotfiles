@@ -1,35 +1,66 @@
 #!/bin/bash
-BATTERY=$(acpi -b 2>/dev/null | head -1)
-AC_STATUS=$(acpi -a 2>/dev/null | grep -oP '(on|off)-line')
+LOG="$HOME/.cache/i3blocks-timeouts.log"
+BLOCK="BAT"
+
+BATTERY=$(timeout 1 acpi -b 2>/dev/null | head -1)
+if [ $? -eq 124 ]; then
+    echo "$(date -Iseconds) battery acpi-b timed out (1s)" >> "$LOG"
+    echo "$BLOCK X"
+    echo "$BLOCK X"
+    echo "#FF0000"
+    exit 0
+fi
+
+AC_STATUS=$(timeout 1 acpi -a 2>/dev/null | grep -oP '(on|off)-line')
+if [ $? -eq 124 ]; then
+    echo "$(date -Iseconds) battery acpi-a timed out (1s)" >> "$LOG"
+    echo "$BLOCK X"
+    echo "$BLOCK X"
+    echo "#FF0000"
+    exit 0
+fi
 
 if [ -n "$BATTERY" ]; then
     PERCENT=$(echo "$BATTERY" | grep -oP '\d+%')
     NUM=${PERCENT%\%}
     STATUS=$(echo "$BATTERY" | grep -oP '(Charging|Discharging|Full|Not charging)')
 
-    # Detectar si está enchufado (AC on-line)
+    # Read watts and Wh from sysfs
+    POWER_NOW=$(cat /sys/class/power_supply/BAT0/power_now 2>/dev/null)
+    ENERGY_NOW=$(cat /sys/class/power_supply/BAT0/energy_now 2>/dev/null)
+    WATTS=""
+    WH=""
+    [ -n "$POWER_NOW" ] && WATTS=$(echo "scale=1; $POWER_NOW / 1000000" | bc)
+    [ -n "$ENERGY_NOW" ] && WH=$(echo "scale=0; $ENERGY_NOW / 1000000" | bc)
+
+    # Check battery mode
+    ECO=""
+    [ -f "$HOME/.battery-mode-active" ] && ECO=" ECO"
+
+    # Detectar si esta enchufado (AC on-line)
     if [ "$AC_STATUS" = "on-line" ]; then
         if [ "$STATUS" = "Full" ] || [ "$NUM" -ge 100 ]; then
             ICON=" ✓"
-            COLOR="#00FF00"  # Verde - llena
+            COLOR="#00FF00"
         else
             ICON=" ⚡"
-            COLOR="#00FFFF"  # Cian - enchufado
+            COLOR="#00FFFF"
         fi
+        echo "BAT $PERCENT ${WH}Wh$ICON$ECO"
+        echo "BAT $PERCENT$ICON"
     else
-        # Desenchufado
+        # Desenchufado - show watts and Wh
         ICON=""
         if [ "$NUM" -lt 20 ]; then
-            COLOR="#FF0000"  # Rojo
+            COLOR="#FF0000"
         elif [ "$NUM" -lt 50 ]; then
-            COLOR="#FFFF00"  # Amarillo
+            COLOR="#FFFF00"
         else
-            COLOR="#00FF00"  # Verde
+            COLOR="#00FF00"
         fi
+        echo "BAT $PERCENT ${WATTS}W ${WH}Wh$ECO"
+        echo "BAT $PERCENT"
     fi
-
-    echo "BAT $PERCENT$ICON"
-    echo "BAT $PERCENT$ICON"
     echo "$COLOR"
 else
     echo "BAT N/A"

@@ -1,0 +1,92 @@
+#!/bin/bash
+# Bloque FAN: RPM de los dos ventiladores desde legion_hwmon.
+# Clic izquierdo togglea el maximo (~6000 RPM).
+# Lectura pura de sysfs (~1ms), no necesita daemon ni timeout.
+#
+# El maximo NO es solo fan_fullspeed: la EC solo lo respeta en modo custom
+# (powermode 255). En performance acepta la escritura y la revierte. Por eso
+# el clic cambia primero de modo, guardando el anterior para restaurarlo.
+# legiond reaplica performance-ac al volver, asi que la curva no se pierde.
+
+P="/sys/devices/platform/legion"
+FULLSPEED="$P/fan_fullspeed"
+POWERMODE="$P/powermode"
+PREVMODE="$HOME/.cache/i3blocks-fan-prevmode"
+LOG="$HOME/.cache/i3blocks-timeouts.log"
+PM_CUSTOM=255
+
+# Resuelve el hwmon por nombre: hwmonN no es estable entre arranques.
+H=""
+for d in /sys/class/hwmon/hwmon*; do
+    if [ "$(cat "$d/name" 2>/dev/null)" = "legion_hwmon" ]; then
+        H="$d"
+        break
+    fi
+done
+
+# Sin modulo legion_laptop no hay ventiladores que leer. Pasa tras actualizar
+# kernel si DKMS no ha recompilado: mejor cantarlo que mostrar la barra vacia.
+if [ -z "$H" ]; then
+    echo "FAN N/A"
+    echo "FAN N/A"
+    echo "#888888"
+    exit 0
+fi
+
+# Clic izquierdo: toggle maximo. Requiere la regla udev (fan_fullspeed +
+# powermode escribibles por el grupo video).
+if [ "$BLOCK_BUTTON" = "1" ]; then
+    if [ -w "$FULLSPEED" ] && [ -w "$POWERMODE" ]; then
+        if [ "$(cat "$FULLSPEED" 2>/dev/null)" = "1" ]; then
+            # Salir: apagar maximo y volver al modo que hubiera antes.
+            echo 0 > "$FULLSPEED"
+            PREV=$(cat "$PREVMODE" 2>/dev/null)
+            [ -n "$PREV" ] || PREV=3   # performance por defecto
+            echo "$PREV" > "$POWERMODE"
+            rm -f "$PREVMODE"
+        else
+            # Entrar: recordar el modo actual antes de saltar a custom.
+            cat "$POWERMODE" > "$PREVMODE" 2>/dev/null
+            echo "$PM_CUSTOM" > "$POWERMODE"
+            # powermode_store ya hace msleep(500), no hace falta esperar mas.
+            echo 1 > "$FULLSPEED"
+        fi
+    else
+        echo "$(date -Iseconds) fan: falta regla udev (fan_fullspeed/powermode)" >> "$LOG"
+    fi
+fi
+
+RPM1=$(cat "$H/fan1_input" 2>/dev/null)
+RPM2=$(cat "$H/fan2_input" 2>/dev/null)
+CPU=$(($(cat "$H/temp1_input" 2>/dev/null) / 1000))
+MAX=$(cat "$FULLSPEED" 2>/dev/null)
+
+fmt() {
+    if [ "$1" -eq 0 ] 2>/dev/null; then
+        echo "off"
+    else
+        printf "%.1fk" "$(echo "$1/1000" | bc -l)"
+    fi
+}
+
+if [ "$MAX" = "1" ]; then
+    # Modo manual a tope: cian, igual que BAT usa cian para "enchufado".
+    TEXT="FAN MAX $(fmt "$RPM1") $(fmt "$RPM2")"
+    COLOR="#00FFFF"
+else
+    # La flecha marca que el bloque es clicable: sin ella no hay nada que
+    # sugiera que se puede pulsar.
+    TEXT="FAN $(fmt "$RPM1") $(fmt "$RPM2") ↑"
+    if [ "$CPU" -ge 88 ] && [ "$RPM1" -lt 4200 ]; then
+        # Caliente y el ventilador no acompaña: la curva no esta respondiendo.
+        COLOR="#FF0000"
+    elif [ "$RPM1" -ge 4200 ]; then
+        COLOR="#FFFF00"
+    else
+        COLOR="#00FF00"
+    fi
+fi
+
+echo "$TEXT"
+echo "FAN $(fmt "$RPM1")"
+echo "$COLOR"

@@ -1,0 +1,52 @@
+#!/bin/bash
+# Demonio en segundo plano: consulta la GPU NVIDIA y escribe el resultado en
+# una cache. El bloque i3blocks 'gpu' solo LEE esa cache, por lo que nunca se
+# bloquea aunque nvidia-smi se quede clavado en estado D (uninterruptible).
+#
+# Formato de la cache (2 lineas):
+#   linea 1 -> texto a mostrar
+#   linea 2 -> color
+CACHE="/tmp/i3blocks-gpu-cache"
+LOG="$HOME/.cache/i3blocks-timeouts.log"
+INTERVAL=5
+
+# Evitar dos demonios a la vez (lock por directorio, atomico)
+LOCKDIR="/tmp/i3blocks-gpu-daemon.lock"
+if ! mkdir "$LOCKDIR" 2>/dev/null; then
+    exit 0
+fi
+trap 'rmdir "$LOCKDIR" 2>/dev/null' EXIT
+
+write_cache() {
+    printf '%s\n%s\n' "$1" "$2" > "$CACHE.tmp" && mv "$CACHE.tmp" "$CACHE"
+}
+
+while true; do
+    # timeout 4s: si nvidia-smi se traba, el que espera es ESTE demonio, no la barra.
+    DATA=$(timeout 4 nvidia-smi --query-gpu=memory.used,memory.total \
+             --format=csv,noheader,nounits 2>/dev/null)
+    RC=$?
+
+    if [ $RC -eq 124 ]; then
+        echo "$(date -Iseconds) gpu nvidia-smi timed out (4s) [daemon]" >> "$LOG"
+        # No tocamos la cache: la barra sigue mostrando el ultimo valor bueno.
+    elif [ -n "$DATA" ]; then
+        USED=$(echo "$DATA" | awk -F', ' '{print $1}')
+        TOTAL=$(echo "$DATA" | awk -F', ' '{print $2}')
+        if [ -n "$USED" ] && [ -n "$TOTAL" ] && [ "$TOTAL" -gt 0 ] 2>/dev/null; then
+            PERCENT=$((USED * 100 / TOTAL))
+            if   [ "$PERCENT" -ge 90 ]; then COLOR="#FF0000"
+            elif [ "$PERCENT" -ge 70 ]; then COLOR="#FFFF00"
+            else                             COLOR="#00FF00"
+            fi
+            TEXT=$(printf "GPU %.1fG/%.1fG" \
+                     "$(echo "$USED/1024" | bc -l)" "$(echo "$TOTAL/1024" | bc -l)")
+            write_cache "$TEXT" "$COLOR"
+        fi
+    else
+        # nvidia-smi respondio pero sin datos (GPU dormida / sin driver)
+        write_cache "GPU N/A" "#888888"
+    fi
+
+    sleep "$INTERVAL"
+done

@@ -2,11 +2,11 @@
 USAGE=$(df / | awk 'NR==2 {gsub(/%/,"",$5); print $5}')
 
 if [ "$USAGE" -ge 90 ]; then
-    COLOR="#FF0000"  # Rojo
+    COLOR="#FF0000"
 elif [ "$USAGE" -ge 70 ]; then
-    COLOR="#FFFF00"  # Amarillo
+    COLOR="#FFFF00"
 else
-    COLOR="#00FF00"  # Verde
+    COLOR="#00FF00"
 fi
 
 echo "HDD ${USAGE}%"

@@ -1,0 +1,36 @@
+#!/bin/bash
+LOG="$HOME/.cache/i3blocks-timeouts.log"
+BLOCK="VOL"
+
+vol_mute=$(timeout 1 pactl get-sink-mute @DEFAULT_SINK@ 2>/dev/null | grep -oP 'yes|no')
+if [ $? -eq 124 ]; then
+    echo "$(date -Iseconds) volume pactl-sink-mute timed out (1s)" >> "$LOG"
+    echo "$BLOCK X"
+    echo "$BLOCK X"
+    echo "#FF0000"
+    exit 0
+fi
+
+mic_mute=$(timeout 1 pactl get-source-mute @DEFAULT_SOURCE@ 2>/dev/null | grep -oP 'yes|no')
+if [ $? -eq 124 ]; then
+    echo "$(date -Iseconds) volume pactl-source-mute timed out (1s)" >> "$LOG"
+    echo "$BLOCK X"
+    echo "$BLOCK X"
+    echo "#FF0000"
+    exit 0
+fi
+
+vol=$(timeout 1 pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null | grep -oP '\d+%' | head -1)
+if [ $? -eq 124 ]; then
+    echo "$(date -Iseconds) volume pactl-sink-volume timed out (1s)" >> "$LOG"
+    echo "$BLOCK X"
+    echo "$BLOCK X"
+    echo "#FF0000"
+    exit 0
+fi
+
+out=""
+[ "$vol_mute" = "yes" ] && out="🔇 "
+out="${out}VOL $vol"
+[ "$mic_mute" = "yes" ] && out="$out 🎤✕"
+echo "$out"

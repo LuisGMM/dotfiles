@@ -228,6 +228,8 @@ bindsym XF86AudioRaiseVolume exec --no-startup-id pactl set-sink-volume @DEFAULT
 bindsym XF86AudioLowerVolume exec --no-startup-id pactl set-sink-volume @DEFAULT_SINK@ -5%
 bindsym XF86AudioMute exec --no-startup-id pactl set-sink-mute @DEFAULT_SINK@ toggle # mute sound
 bindsym XF86AudioMicMute     exec --no-startup-id pactl set-source-mute @DEFAULT_SOURCE@ toggle
+# Kinesis F4: KEY_MICMUTE (248) se sale del rango de X11 -> lo remapeamos a F20 en hwdb
+bindsym F20 exec --no-startup-id pactl set-source-mute @DEFAULT_SOURCE@ toggle
 
 
 #
@@ -236,15 +238,21 @@ bindsym XF86MonBrightnessDown exec --no-startup-id brightnessctl --min-val=2 -q 
 bindsym XF86MonBrightnessUp exec --no-startup-id brightnessctl -q set 3%+
 
 # Media player controls
-bindsym XF86AudioPlay exec playerctl play
-bindsym XF86AudioPause exec playerctl pause
-bindsym XF86AudioNext exec playerctl next
-bindsym XF86AudioPrev exec playerctl previous
+bindsym XF86AudioPlay exec --no-startup-id playerctl play-pause
+bindsym XF86AudioPause exec --no-startup-id playerctl pause
+bindsym XF86AudioNext exec --no-startup-id playerctl next
+bindsym XF86AudioPrev exec --no-startup-id playerctl previous
+
+# Calculadora (Kinesis F12 / Fn+F12 del portatil)
+bindsym XF86Calculator exec --no-startup-id qalculate-gtk
 
 # To see the name of a key run xev in a terminal, type the key and check the output.
 # See also: http://xahlee.info/linux/linux_show_keycode_keysym.html
 # Lock screen
 bindsym $mod+Shift+m exec i3lock -c 000000
+
+# Battery mode toggle
+bindsym $mod+Shift+b exec --no-startup-id ~/.local/bin/battery-mode toggle
 
 # Suspend
 bindsym $mod+Shift+comma exec systemctl suspend
@@ -291,18 +299,17 @@ bindsym Ctrl+Shift+Print exec --no-startup-id flameshot gui -c
 
 
 
-# Dictado en español
-bindsym $mod+Ctrl+b exec --no-startup-id /home/luis/.config/i3/whisper-dictation toggle es
-
-# Dictado en inglés (por si lo necesitas)
-bindsym $mod+Ctrl+v exec --no-startup-id /home/luis/.config/i3/whisper-dictation toggle en
-
-# Forzar parada (por si el toggle no encuentra PID)
-bindsym $mod+Ctrl+c exec --no-startup-id /home/luis/.config/i3/whisper-dictation stop
+# Dictado por voz (daemon residente, toggle grabación)
+bindsym $mod+Shift+g exec --no-startup-id /home/luis/.config/i3/whisper-dictation toggle
+# Descargar modelo y liberar VRAM
+bindsym $mod+Shift+u exec --no-startup-id /home/luis/.config/i3/whisper-dictation unload
 
 
 # Forzar parada (por si el toggle no encuentra PID)
 bindsym $mod+Shift+s exec --no-startup-id /home/luis/.config/i3/toggle-monitors.sh
+
+# Toggle teclado interno del portátil
+bindsym $mod+Shift+t exec --no-startup-id /home/luis/.config/i3/toggle-keyboard.sh
 # bindsym $mod+Ctrl+c exec --no-startup-id /home/luis/.config/i3/whisper-dictation stop
 
 

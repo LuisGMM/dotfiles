@@ -1,5 +1,10 @@
 # i3blocks config - whisper-dictation + system metrics
 
+# Claude activos
+[claude]
+command=~/.config/i3blocks/scripts/claude
+interval=5
+
 # Estado dictado
 [dictation]
 command=~/.config/i3blocks/scripts/dictation
@@ -7,23 +12,46 @@ interval=1
 
 # Volumen
 [volume]
-command=pactl get-sink-volume @DEFAULT_SINK@ | grep -oP '\d+%' | head -1 | xargs printf "VOL %s"
+command=~/.config/i3blocks/scripts/volume
 interval=1
 
-# GPU VRAM
+# --- Cluster termico: CPU / FAN / GPU juntos a proposito ---
+# Se lee causa y respuesta de un vistazo: si la CPU va a 85 y el ventilador
+# no acompaña, la curva no esta haciendo su trabajo.
+
+# CPU (uso + temperatura)
+[cpu]
+command=~/.config/i3blocks/scripts/cpu
+interval=2
+
+# Ventiladores (clic izquierdo = maximo)
+[fan]
+command=~/.config/i3blocks/scripts/fan
+interval=2
+
+# GPU (VRAM + temperatura)
 [gpu]
 command=~/.config/i3blocks/scripts/gpu
 interval=5
 
-# CPU
-[cpu]
-command=~/.config/i3blocks/scripts/cpu
-interval=2
+# --- Resto de recursos ---
+
+# Memoria
+[memory]
+command=~/.config/i3blocks/scripts/memory
+interval=5
 
 # Disco
 [disk]
 command=~/.config/i3blocks/scripts/disk
 interval=30
+
+# Temperatura NVMe
+[ssd]
+command=~/.config/i3blocks/scripts/ssd
+interval=10
+
+# --- Conectividad y energia ---
 
 # WiFi
 [wifi]
@@ -39,11 +67,6 @@ interval=5
 [battery]
 command=~/.config/i3blocks/scripts/battery
 interval=10
-
-# Memoria
-[memory]
-command=~/.config/i3blocks/scripts/memory
-interval=5
 
 # Fecha y hora
 [time]

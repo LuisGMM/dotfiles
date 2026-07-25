@@ -1,23 +1,43 @@
 #!/bin/bash
-DATA=$(nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader,nounits 2>/dev/null)
-if [ -n "$DATA" ]; then
-    USED=$(echo "$DATA" | awk -F', ' '{print $1}')
-    TOTAL=$(echo "$DATA" | awk -F', ' '{print $2}')
-    PERCENT=$((USED * 100 / TOTAL))
+# Bloque i3blocks GPU: SOLO lee la cache que mantiene gpu-daemon en segundo
+# plano. Nunca llama a nvidia-smi directamente, asi que este bloque no puede
+# congelar la barra (era la causa de que se parasen reloj/bateria).
+CACHE="/tmp/i3blocks-gpu-cache"
+DAEMON="$HOME/.config/i3blocks/scripts/gpu-daemon"
 
-    if [ "$PERCENT" -ge 90 ]; then
-        COLOR="#FF0000"  # Rojo
-    elif [ "$PERCENT" -ge 70 ]; then
-        COLOR="#FFFF00"  # Amarillo
-    else
-        COLOR="#00FF00"  # Verde
+# Arranca el demonio si no esta vivo (chequeo instantaneo, no bloquea).
+if ! pgrep -f "$DAEMON" >/dev/null 2>&1; then
+    setsid "$DAEMON" >/dev/null 2>&1 &
+fi
+
+# La temperatura NO viene del daemon: sale de legion_hwmon, que es sysfs puro
+# (~1ms) y no puede bloquear. Solo la VRAM necesita el rodeo de nvidia-smi.
+TEMP=""
+for d in /sys/class/hwmon/hwmon*; do
+    if [ "$(cat "$d/name" 2>/dev/null)" = "legion_hwmon" ]; then
+        TEMP=$(($(cat "$d/temp2_input" 2>/dev/null) / 1000))
+        break
     fi
+done
 
-    printf "GPU %.1fG/%.1fG\n" "$(echo "$USED/1024" | bc -l)" "$(echo "$TOTAL/1024" | bc -l)"
-    printf "GPU %.1fG/%.1fG\n" "$(echo "$USED/1024" | bc -l)" "$(echo "$TOTAL/1024" | bc -l)"
-    echo "$COLOR"
+if [ -f "$CACHE" ]; then
+    TEXT=$(sed -n '1p' "$CACHE")
+    COLOR=$(sed -n '2p' "$CACHE")
+    if [ -n "$TEMP" ]; then
+        TEXT="$TEXT ${TEMP}°"
+        # La GPU aguanta mas que la CPU: 83/90 en vez de 78/88.
+        if [ "$TEMP" -ge 90 ]; then
+            COLOR="#FF0000"
+        elif [ "$TEMP" -ge 83 ] && [ "$COLOR" = "#00FF00" ]; then
+            COLOR="#FFFF00"
+        fi
+    fi
+    echo "$TEXT"     # full_text
+    echo "$TEXT"     # short_text
+    echo "$COLOR"    # color
 else
-    echo "GPU N/A"
-    echo "GPU N/A"
+    # Primer arranque: aun no hay cache.
+    echo "GPU …"
+    echo "GPU …"
     echo "#888888"
 fi

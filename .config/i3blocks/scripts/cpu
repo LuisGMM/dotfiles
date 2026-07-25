@@ -1,5 +1,5 @@
 #!/bin/bash
-# Lee /proc/stat dos veces con delay para calcular uso instantáneo
+# Lee /proc/stat dos veces con delay para calcular uso instantaneo
 
 read_cpu() {
     grep 'cpu ' /proc/stat | awk '{print $2, $3, $4, $5, $6, $7, $8}'
@@ -10,8 +10,7 @@ read -r user1 nice1 system1 idle1 iowait1 irq1 softirq1 <<< "$(read_cpu)"
 total1=$((user1 + nice1 + system1 + idle1 + iowait1 + irq1 + softirq1))
 idle_total1=$((idle1 + iowait1))
 
-# Espera 0.5 segundos
-sleep 0.5
+sleep 0.2
 
 # Segunda lectura
 read -r user2 nice2 system2 idle2 iowait2 irq2 softirq2 <<< "$(read_cpu)"
@@ -29,15 +28,45 @@ else
     USAGE=0
 fi
 
-# Color según uso
-if [ "$USAGE" -ge 90 ]; then
-    COLOR="#FF0000"  # Rojo
-elif [ "$USAGE" -ge 70 ]; then
-    COLOR="#FFFF00"  # Amarillo
-else
-    COLOR="#00FF00"  # Verde
+# Temperatura: legion_hwmon si el modulo esta cargado, si no k10temp.
+# hwmonN no es estable entre arranques, hay que resolver por nombre.
+TEMP=""
+for d in /sys/class/hwmon/hwmon*; do
+    if [ "$(cat "$d/name" 2>/dev/null)" = "legion_hwmon" ]; then
+        TEMP=$(($(cat "$d/temp1_input" 2>/dev/null) / 1000))
+        break
+    fi
+done
+if [ -z "$TEMP" ]; then
+    for d in /sys/class/hwmon/hwmon*; do
+        if [ "$(cat "$d/name" 2>/dev/null)" = "k10temp" ]; then
+            TEMP=$(($(cat "$d/temp1_input" 2>/dev/null) / 1000))
+            break
+        fi
+    done
 fi
 
-printf "CPU %02d%%\n" "$USAGE"
-printf "CPU %02d%%\n" "$USAGE"
+# Color segun uso
+if [ "$USAGE" -ge 90 ]; then
+    COLOR="#FF0000"
+elif [ "$USAGE" -ge 70 ]; then
+    COLOR="#FFFF00"
+else
+    COLOR="#00FF00"
+fi
+
+# La temperatura manda si es peor que el uso. Umbrales 78/88, no 70/90:
+# este 5800H opera a 80C de forma normal y la barra viviria en amarillo.
+if [ -n "$TEMP" ]; then
+    if [ "$TEMP" -ge 88 ]; then
+        COLOR="#FF0000"
+    elif [ "$TEMP" -ge 78 ] && [ "$COLOR" = "#00FF00" ]; then
+        COLOR="#FFFF00"
+    fi
+    printf "CPU %02d%% %d°\n" "$USAGE" "$TEMP"
+    printf "CPU %02d%% %d°\n" "$USAGE" "$TEMP"
+else
+    printf "CPU %02d%%\n" "$USAGE"
+    printf "CPU %02d%%\n" "$USAGE"
+fi
 echo "$COLOR"

@@ -1,22 +1,48 @@
 #!/bin/bash
-IFACE=$(iw dev 2>/dev/null | awk '$1=="Interface"{print $2}' | head -1)
+LOG="$HOME/.cache/i3blocks-timeouts.log"
+BLOCK="W"
+
+IFACE=$(timeout 2 iw dev 2>/dev/null | awk '$1=="Interface"{print $2}' | head -1)
+if [ $? -eq 124 ]; then
+    echo "$(date -Iseconds) wifi iw-dev timed out (2s)" >> "$LOG"
+    echo "$BLOCK X"
+    echo "$BLOCK X"
+    echo "#FF0000"
+    exit 0
+fi
+
 if [ -z "$IFACE" ]; then
-    IFACE=$(iwconfig 2>/dev/null | grep -o "^[^ ]*" | grep -v "^lo" | head -1)
+    IFACE=$(timeout 2 iwconfig 2>/dev/null | grep -o "^[^ ]*" | grep -v "^lo" | head -1)
+    if [ $? -eq 124 ]; then
+        echo "$(date -Iseconds) wifi iwconfig timed out (2s)" >> "$LOG"
+        echo "$BLOCK X"
+        echo "$BLOCK X"
+        echo "#FF0000"
+        exit 0
+    fi
 fi
 
 if [ -n "$IFACE" ]; then
-    INFO=$(iwconfig "$IFACE" 2>/dev/null)
+    INFO=$(timeout 2 iwconfig "$IFACE" 2>/dev/null)
+    if [ $? -eq 124 ]; then
+        echo "$(date -Iseconds) wifi iwconfig-info timed out (2s)" >> "$LOG"
+        echo "$BLOCK X"
+        echo "$BLOCK X"
+        echo "#FF0000"
+        exit 0
+    fi
+
     SSID=$(echo "$INFO" | grep -oP 'ESSID:"\K[^"]+')
     if [ -n "$SSID" ]; then
         QUALITY=$(echo "$INFO" | grep -oP 'Link Quality=\K[0-9]+/[0-9]+' | awk -F'/' '{printf "%.0f", $1/$2*100}')
         SPEED=$(echo "$INFO" | grep -oP 'Bit Rate[=:]\K[0-9.]+' | head -1)
 
         if [ "$QUALITY" -ge 60 ]; then
-            COLOR="#00FF00"  # Verde
+            COLOR="#00FF00"
         elif [ "$QUALITY" -ge 30 ]; then
-            COLOR="#FFFF00"  # Amarillo
+            COLOR="#FFFF00"
         else
-            COLOR="#FF0000"  # Rojo
+            COLOR="#FF0000"
         fi
 
         echo "W (${QUALITY}% at $SSID, ${SPEED} Mb/s)"

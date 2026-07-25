@@ -1,195 +1,478 @@
 #!/usr/bin/env python3
 """
-whisper-dictation ─ dictado continuo local (start/stop/toggle)
-Atajos típicos en i3:
-   bindsym $mod+Ctrl+b exec --no-startup-id ~/.config/i3/whisper-dictation toggle es
-   bindsym $mod+Ctrl+c exec --no-startup-id ~/.config/i3/whisper-dictation stop
+whisper-dictation ─ daemon residente de dictado continuo local
+Mantiene el modelo en VRAM para latencia cero al empezar a dictar.
+Auto-detecta idioma (español, inglés, etc.)
+
+Comandos:
+   whisper-dictation toggle   # toggle grabación (lanza daemon si no existe)
+   whisper-dictation stop     # para grabación (daemon sigue vivo)
+   whisper-dictation unload   # mata daemon, libera VRAM
+   whisper-dictation status   # muestra estado
+
+Atajo en i3:
+   bindsym $mod+Shift+g exec --no-startup-id ~/.config/i3/whisper-dictation toggle
 """
 
-import os, sys, signal, subprocess, queue, re, logging, numpy as np
+import os, sys, signal, subprocess, queue, re, logging, select, socket, time
+import numpy as np
 from pathlib import Path
-import sounddevice as sd, webrtcvad
-from faster_whisper import WhisperModel
-import torch
 
 # ───── Configuración rápida ────────────────────────────────────────────────────
 PIDFILE = Path.home() / ".cache/whisper-dictation.pid"
 LOGFILE = Path.home() / ".cache/whisper-dictation.log"
 STATUSFILE = Path.home() / ".cache/whisper-dictation.status"
+SOCKFILE = Path.home() / ".cache/whisper-dictation.sock"
 
 logging.basicConfig(
     filename=LOGFILE,
     level=logging.INFO,
     format="%(asctime)s - %(levelname)s - %(message)s",
 )
-MODEL = "large-v3-turbo"  # WER 1.9%, 2.5GB VRAM, soporta español
+MODEL = "large-v3-turbo"  # WER 1.9%, 2.5GB VRAM, auto-detect idioma
 RATE = 16_000  # Hz
 VAD_MODE = 2  # 0–3 (3 = más agresivo)
-LANG = "es"  # idioma por defecto
-IN_DEV = 7  # índice PortAudio (7 PipeWire | 8 Pulse)
-SEG_MAX_MS = 12_000  # cortar si >12 s sin pausa
-PAUSE_END_MS = 1200  # silencio ≥1,2 s = fin de frase
-NO_SPEECH_THRESHOLD = 0.7  # umbral para filtrar segmentos sin habla
+IN_DEV = None  # None = dispositivo de entrada por defecto del sistema
+SEG_MAX_MS = 30_000  # cortar si >30 s sin pausa
+PAUSE_END_MS = 2500  # silencio ≥2,5 s = fin de frase
+MIN_SPEECH_MS = 400  # ignorar segmentos < 400ms (clics/ruido)
+NOTIFY_ID = 99887  # ID fijo para reemplazar notificaciones
+IDLE_TIMEOUT_S = None  # None = desactivado. Ej: 900 = 15 min
 
-# Patrones de alucinaciones conocidas de Whisper
-HALLUCINATION_PATTERNS = [
-    r"Subtítulos.*Amara\.org",
-    r"Subtítulos realizados por la comunidad",
-    r"Sous-?[Tt]itres? (par|créé)",  # francés
-    r"Sottotitoli creati",  # italiano
-    r"Copyright WDR",  # alemán
-    r"Thanks for watching",
-]
+# ─── Blocklist de alucinaciones (exact match, case-insensitive) ───────────────
+HALLUCINATION_PHRASES = {
+    # English — YouTube outros, subtítulos, repeticiones comunes
+    "thank you", "thank you very much", "thank you so much",
+    "thank you very much for watching", "thank you for watching",
+    "thank you for listening", "thank you so much for joining us",
+    "thank you, mr. president", "thank you, mr. chairman",
+    "thanks", "thanks for watching", "thanks for listening",
+    "thanks for watching and i'll see you next time",
+    "please subscribe", "please like and subscribe",
+    "like and subscribe", "don't forget to subscribe",
+    "see you next time", "see you in the next video",
+    "see you in the next one", "see you later",
+    "bye bye", "bye", "goodbye", "good night", "good bye",
+    "you", "the end", "you're welcome", "yes", "no", "hmm", "oh",
+    "subtitles by the amara.org community",
+    "subtitles made by the amara.org community",
+    "copyright wdr", "wdr",
+    "sottotitoli creati dalla comunità amara.org",
+    "i'm going to go ahead and do a little bit of a",
+    "i'm not sure if i'm going to be able to do this",
+    # Spanish
+    "gracias", "gracias por ver", "gracias por ver el video",
+    "muchas gracias", "hasta luego", "adiós", "chao",
+    "subtítulos realizados por la comunidad de amara.org",
+    "subtítulos por la comunidad de amara.org",
+    # Portuguese
+    "obrigado", "obrigada", "e aí", "tchau",
+    # French
+    "merci", "merci beaucoup", "au revoir",
+    "sous-titres par la communauté",
+    "sous-titres créés par la communauté",
+    # German
+    "danke", "vielen dank", "tschüss",
+}
 # ───────────────────────────────────────────────────────────────────────────────
 
 
-# ─── Utilidades PID ────────────────────────────────────────────────────────────
-def running() -> bool:
-    return PIDFILE.exists() and PIDFILE.read_text().strip().isdigit()
+# ─── Notificaciones ──────────────────────────────────────────────────────────
+def notify(title: str, body: str = "", urgency: str = "normal") -> None:
+    subprocess.run(
+        [
+            "dunstify",
+            "--replace", str(NOTIFY_ID),
+            "--urgency", urgency,
+            "--icon", "audio-input-microphone",
+            "--timeout", "2000",
+            title,
+            body,
+        ],
+        check=False,
+    )
 
 
-def kill_running() -> None:
-    if running():
-        os.kill(int(PIDFILE.read_text()), signal.SIGTERM)
-        PIDFILE.unlink(missing_ok=True)
-        STATUSFILE.unlink(missing_ok=True)
-        logging.info("Dictado detenido")
+# ─── Filtrado de alucinaciones ────────────────────────────────────────────────
+def _normalize(text: str) -> str:
+    return re.sub(r'[.!?…,;:]+$', '', text.strip().lower()).strip()
+
+
+def strip_hallucinations(text: str) -> str:
+    sentences = re.split(r'(?<=[.!?])\s+', text.strip())
+    clean = []
+    for sentence in sentences:
+        normalized = _normalize(sentence)
+        if normalized and normalized not in HALLUCINATION_PHRASES:
+            clean.append(sentence)
+        else:
+            logging.info(f"Alucinación filtrada: '{sentence}'")
+    return ' '.join(clean).strip()
+
+
+def has_repetition_loop(text: str, min_repeats: int = 3) -> bool:
+    words = re.sub(r'[.!?,;:]', '', text.lower()).split()
+    if len(words) < min_repeats * 2:
+        return False
+    for pattern_len in range(1, min(7, len(words) // min_repeats + 1)):
+        for start in range(len(words) - pattern_len * min_repeats + 1):
+            pattern = words[start : start + pattern_len]
+            repeats = 1
+            pos = start + pattern_len
+            while pos + pattern_len <= len(words):
+                if words[pos : pos + pattern_len] == pattern:
+                    repeats += 1
+                    pos += pattern_len
+                else:
+                    break
+            if repeats >= min_repeats:
+                return True
+    return False
 
 
 def is_valid_transcription(text: str) -> bool:
-    """Retorna False si el texto parece una alucinación de Whisper."""
     text = text.strip()
     if not text:
         return False
-    for pattern in HALLUCINATION_PATTERNS:
-        if re.search(pattern, text, re.IGNORECASE):
-            return False
+    if has_repetition_loop(text):
+        logging.warning(f"Repetition loop filtrado: {text[:80]}...")
+        return False
+    words = text.split()
+    if len(words) <= 1 and len(text) < 10:
+        logging.info(f"Palabra suelta filtrada: '{text}'")
+        return False
     return True
 
 
-# ─── Proceso principal ─────────────────────────────────────────────────────────
-def start(lang: str = LANG) -> None:
-    if running():
-        print("Ya está en marcha", file=sys.stderr)
+# ─── Transcripción ────────────────────────────────────────────────────────────
+def _transcribe_segment(model, speech: bytearray, history: str) -> str:
+    """Transcribe un segmento de audio. Devuelve texto escrito (para history)."""
+    duration_ms = len(speech) * 1000 // (RATE * 2)
 
-        return
+    if duration_ms < MIN_SPEECH_MS:
+        logging.info(f"Segmento ignorado: {duration_ms}ms < {MIN_SPEECH_MS}ms mínimo")
+        return ""
 
-    # fork → hijo = worker, padre guarda PID y sale
-    pid = os.fork()
+    logging.info(f"Segmento listo: {duration_ms}ms de audio")
+    notify("Procesando...", f"{duration_ms / 1000:.1f}s de audio", urgency="low")
 
-    if pid:
-        PIDFILE.write_text(str(pid))
+    try:
+        pcm = (
+            np.frombuffer(speech, dtype=np.int16).astype(np.float32)
+            / 32768.0
+        )
 
-        return
+        segs, info = model.transcribe(
+            pcm,
+            task="transcribe",
+            beam_size=1,
+            temperature=0,
+            condition_on_previous_text=False,
+            vad_filter=True,
+            vad_parameters={
+                "min_silence_duration_ms": 200,
+                "speech_pad_ms": 100,
+            },
+            no_speech_threshold=0.3,
+            log_prob_threshold=-0.5,
+            repetition_penalty=1.2,
+            no_repeat_ngram_size=3,
+            compression_ratio_threshold=2.0,
+            hallucination_silence_threshold=2.0,
+            word_timestamps=True,
+        )
 
-    # ── Hijo: prepara modelo, VAD y audio ─────────────────────────────────────
+        detected_lang = getattr(info, 'language', '??')
+        logging.info(f"Idioma detectado: {detected_lang}")
+
+        text = "".join(s.text for s in segs).strip()
+        logging.info(f"Texto crudo: '{text}'")
+
+        text = strip_hallucinations(text)
+
+        if text and is_valid_transcription(text):
+            text += " "
+            logging.info(f"[{detected_lang}] {text.strip()}")
+            notify("Escribiendo", text.strip()[:80], urgency="low")
+            subprocess.run(
+                ["xdotool", "type", "--delay", "0", "--clearmodifiers", text],
+                check=False,
+            )
+            return text
+        else:
+            logging.info(f"Texto descartado tras filtrado: '{text}'")
+            return ""
+    except Exception:
+        logging.exception("Error transcribiendo segmento")
+        notify("Error al transcribir", urgency="critical")
+        return ""
+
+
+# ─── Daemon ───────────────────────────────────────────────────────────────────
+def _daemon() -> None:
+    """Proceso daemon: carga modelo, escucha socket para comandos, graba/transcribe."""
+    import sounddevice as sd, webrtcvad
+    from faster_whisper import WhisperModel
+    import torch
+
+    # ── Estado ────────────────────────────────────────────────────────────────
+    recording = False
+    running = True
+    last_activity = time.monotonic()
+    history = ""
+
+    # ── Señales ───────────────────────────────────────────────────────────────
+    def _handle_sigterm(signum, frame):
+        nonlocal running
+        running = False
+        logging.info("SIGTERM recibido, cerrando daemon...")
+
+    signal.signal(signal.SIGTERM, _handle_sigterm)
+
+    # ── Modelo ────────────────────────────────────────────────────────────────
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    compute_type = "int8_float16" if torch.cuda.is_available() else "int8"
+    compute_type = "float16" if torch.cuda.is_available() else "int8"
 
-    # Logging de configuración
     logging.info("=" * 50)
-    logging.info("Iniciando whisper-dictation")
+    logging.info("Iniciando whisper-dictation daemon")
     logging.info(f"  Modelo: {MODEL}")
     logging.info(f"  Dispositivo: {device}")
     logging.info(f"  Compute type: {compute_type}")
-    logging.info(f"  Idioma: {lang}")
+    logging.info("  Idioma: auto-detect")
     if device == "cuda":
         props = torch.cuda.get_device_properties(0)
         logging.info(f"  GPU: {props.name}")
         logging.info(f"  VRAM total: {props.total_memory / 1e9:.1f}GB")
+    logging.info(f"  Idle timeout: {IDLE_TIMEOUT_S or 'desactivado'}")
     logging.info("=" * 50)
 
-    # Escribir archivo de estado para i3blocks
-    STATUSFILE.write_text(lang.upper())
+    STATUSFILE.write_text("LOADING")
+    notify("Cargando modelo...", f"{MODEL} ({device})", urgency="low")
 
-    model = WhisperModel(
-        MODEL,
-        device=device,
-        compute_type=compute_type,
-    )
+    model = WhisperModel(MODEL, device=device, compute_type=compute_type)
+    logging.info("Modelo cargado correctamente")
+
+    STATUSFILE.write_text("IDLE")
+    PIDFILE.write_text(str(os.getpid()))
+
+    # ── Socket UNIX ───────────────────────────────────────────────────────────
+    SOCKFILE.unlink(missing_ok=True)
+    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    srv.bind(str(SOCKFILE))
+    srv.listen(2)
+    srv.setblocking(False)
+
+    # ── Audio ─────────────────────────────────────────────────────────────────
     vad = webrtcvad.Vad(VAD_MODE)
-    q = queue.Queue()
+    audio_q = queue.Queue()
+    stream = None
 
-    def callback(indata, frames, t, status):
-        q.put(bytes(indata))
+    def audio_callback(indata, frames, t, status):
+        audio_q.put(bytes(indata))
 
-    with sd.RawInputStream(
-        samplerate=RATE,
-        channels=1,
-        dtype="int16",
-        blocksize=RATE // 50,  # 20 ms
-        device=(IN_DEV, None),  # solo entrada
-        callback=callback,
-    ):
-        buf, speech = b"", bytearray()
-        silence_ms, history = 0, ""
+    def start_recording():
+        nonlocal stream, recording, last_activity
+        if recording:
+            return "already_recording"
+        stream = sd.RawInputStream(
+            samplerate=RATE,
+            channels=1,
+            dtype="int16",
+            blocksize=RATE // 50,
+            device=IN_DEV,
+            callback=audio_callback,
+        )
+        stream.start()
+        recording = True
+        last_activity = time.monotonic()
+        STATUSFILE.write_text("RECORDING")
+        notify("Dictado activo", "Habla cuando quieras")
+        logging.info("Grabación iniciada")
+        return "recording"
 
-        while True:
-            buf += q.get()
+    def stop_recording():
+        nonlocal stream, recording, last_activity
+        if not recording:
+            return "already_idle"
+        # Transcribir lo pendiente
+        _flush_speech()
+        if stream:
+            stream.stop()
+            stream.close()
+            stream = None
+        recording = False
+        last_activity = time.monotonic()
+        # Vaciar cola de audio
+        while not audio_q.empty():
+            try:
+                audio_q.get_nowait()
+            except queue.Empty:
+                break
+        STATUSFILE.write_text("IDLE")
+        notify("Dictado pausado", "Daemon en espera", urgency="low")
+        logging.info("Grabación pausada")
+        return "idle"
 
-            while len(buf) >= 960:  # 960 bytes = 30 ms @16 kHz/16-bit
-                frame, buf = buf[:960], buf[960:]
+    # ── Buffers de habla ──────────────────────────────────────────────────────
+    buf = b""
+    speech = bytearray()
+    silence_ms = 0
 
-                if vad.is_speech(frame, RATE):
-                    speech += frame
-                    silence_ms = 0
-                else:
-                    silence_ms += 30
+    def _flush_speech():
+        nonlocal speech, history
+        if speech:
+            result = _transcribe_segment(model, speech, history)
+            if result:
+                history += result
+            speech.clear()
 
-                # ¿cerramos segmento?
+    # ── Notificar listo ───────────────────────────────────────────────────────
+    notify("Modelo cargado", "Pulsa Alt+Shift+G para dictar", urgency="low")
 
-                if speech and (
-                    silence_ms >= PAUSE_END_MS
-                    or len(speech) > RATE * SEG_MAX_MS // 1000
-                ):
-                    # convierte a float32 −1..1
-                    pcm = (
-                        np.frombuffer(speech, dtype=np.int16).astype(np.float32)
-                        / 32768.0
-                    )
+    # ── Loop principal ────────────────────────────────────────────────────────
+    try:
+        while running:
+            # select sobre el socket (con timeout para procesar audio)
+            readable, _, _ = select.select([srv], [], [], 0.05)
 
-                    segs, _ = model.transcribe(
-                        pcm,
-                        language=lang,
-                        task="transcribe",
-                        beam_size=5,
-                        temperature=0,
-                        condition_on_previous_text=True,
-                        initial_prompt=history[-800:],  # ~200 tokens
-                    )
+            # ── Comandos del socket ───────────────────────────────────────
+            for s in readable:
+                conn, _ = s.accept()
+                try:
+                    cmd = conn.recv(64).decode().strip()
+                    logging.info(f"Comando recibido: '{cmd}'")
 
-                    # Filtrar segmentos con alta probabilidad de no-habla
-                    segments = [
-                        s for s in segs if s.no_speech_prob < NO_SPEECH_THRESHOLD
-                    ]
-                    text = "".join(s.text for s in segments).strip()
+                    if cmd == "toggle":
+                        if recording:
+                            resp = stop_recording()
+                        else:
+                            resp = start_recording()
+                    elif cmd == "stop":
+                        resp = stop_recording()
+                    elif cmd == "unload":
+                        if recording:
+                            stop_recording()
+                        resp = "unloading"
+                        running = False
+                    elif cmd == "status":
+                        resp = "recording" if recording else "idle"
+                    else:
+                        resp = "unknown"
 
-                    # Solo escribir si es una transcripción válida
-                    if text and is_valid_transcription(text):
-                        text += " "
-                        history += text
-                        logging.info(f"Transcripción: {text.strip()}")
-                        subprocess.run(
-                            ["xdotool", "type", "--delay", "0", "--clearmodifiers", text],
-                            check=False,
-                        )
-                    speech.clear()
+                    conn.sendall(resp.encode())
+                finally:
+                    conn.close()
+
+            # ── Procesar audio (solo si grabando) ─────────────────────────
+            if recording:
+                while not audio_q.empty():
+                    try:
+                        buf += audio_q.get_nowait()
+                    except queue.Empty:
+                        break
+
+                while len(buf) >= 960:
+                    frame = buf[:960]
+                    buf = buf[960:]
+
+                    if vad.is_speech(frame, RATE):
+                        speech += frame
+                        silence_ms = 0
+                    else:
+                        silence_ms += 30
+
+                    if speech and (
+                        silence_ms >= PAUSE_END_MS
+                        or len(speech) > RATE * SEG_MAX_MS // 1000
+                    ):
+                        result = _transcribe_segment(model, speech, history)
+                        if result:
+                            history += result
+                        speech.clear()
+                        silence_ms = 0
+                        # Restaurar notificación de activo
+                        if recording:
+                            notify("Dictado activo", "Habla cuando quieras", urgency="low")
+
+            # ── Timeout de inactividad ────────────────────────────────────
+            if IDLE_TIMEOUT_S and not recording:
+                if time.monotonic() - last_activity > IDLE_TIMEOUT_S:
+                    logging.info(f"Idle timeout ({IDLE_TIMEOUT_S}s), cerrando daemon")
+                    notify("Dictado descargado", "Inactividad", urgency="low")
+                    running = False
+
+    finally:
+        # ── Limpieza ──────────────────────────────────────────────────────
+        if stream:
+            stream.stop()
+            stream.close()
+        srv.close()
+        SOCKFILE.unlink(missing_ok=True)
+        PIDFILE.unlink(missing_ok=True)
+        STATUSFILE.unlink(missing_ok=True)
+        notify("Dictado descargado", urgency="low")
+        logging.info("Daemon finalizado")
 
 
-# ─── CLI ───────────────────────────────────────────────────────────────────────
+# ─── CLI ──────────────────────────────────────────────────────────────────────
+def _send(cmd: str) -> str | None:
+    """Envía comando al daemon via socket. Devuelve respuesta o None si no hay daemon."""
+    try:
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        sock.connect(str(SOCKFILE))
+        sock.sendall(cmd.encode())
+        resp = sock.recv(64).decode()
+        sock.close()
+        return resp
+    except (ConnectionRefusedError, FileNotFoundError):
+        return None
+
+
+def _send_or_launch(cmd: str) -> None:
+    """Intenta enviar al daemon. Si no existe, lo lanza y reintenta."""
+    resp = _send(cmd)
+    if resp is not None:
+        return
+
+    # Daemon no existe → lanzar
+    subprocess.Popen(
+        [sys.executable, __file__, "_daemon"],
+        start_new_session=True,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+    # Esperar a que el socket esté listo (max 30s para carga de modelo)
+    for _ in range(300):
+        time.sleep(0.1)
+        resp = _send(cmd)
+        if resp is not None:
+            return
+
+    print("Timeout esperando al daemon", file=sys.stderr)
+    notify("Error", "Daemon no arrancó", urgency="critical")
+
+
 def main():
     if len(sys.argv) < 2:
-        print("Uso: start|stop|toggle [es|en|...]", file=sys.stderr)
+        print("Uso: toggle|stop|unload|status", file=sys.stderr)
         sys.exit(1)
-    cmd, *rest = sys.argv[1:]
-    lang = rest[0] if rest else LANG
+    cmd = sys.argv[1]
 
     if cmd == "toggle":
-        kill_running() if running() else start(lang)
-    elif cmd == "start":
-        start(lang)
+        _send_or_launch("toggle")
     elif cmd == "stop":
-        kill_running()
+        _send_or_launch("stop")
+    elif cmd == "unload":
+        resp = _send("unload")
+        if resp is None:
+            print("Daemon no está corriendo", file=sys.stderr)
+    elif cmd == "status":
+        resp = _send("status")
+        print(resp if resp else "daemon not running")
+    elif cmd == "_daemon":
+        _daemon()
     else:
         print("Comando desconocido", file=sys.stderr)
 

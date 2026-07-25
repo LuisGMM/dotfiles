@@ -1,0 +1,9 @@
+# Permite al grupo "video" escribir los dos atributos que necesita el boton
+# de maximo de la barra i3: fan_fullspeed y powermode.
+# El maximo solo lo respeta la EC en modo custom (powermode 255), de ahi que
+# haga falta tambien powermode.
+# Acotado a ESOS DOS atributos: el resto de /sys/devices/platform/legion
+# (limites de potencia, overclock, curva) sigue siendo solo-root.
+# Sin variables de shell: udev interpreta "$" como sustitucion propia.
+ACTION=="add|change", SUBSYSTEM=="platform", KERNEL=="legion", \
+  RUN+="/bin/sh -c 'chgrp video /sys/devices/platform/legion/fan_fullspeed /sys/devices/platform/legion/powermode; chmod 664 /sys/devices/platform/legion/fan_fullspeed /sys/devices/platform/legion/powermode'"
