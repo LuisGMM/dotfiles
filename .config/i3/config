@@ -384,7 +384,7 @@ exec --no-startup-id sh -c 'sleep 1.3; i3-msg "workspace 4; exec /snap/bin/notio
 
 exec --no-startup-id blueman-applet &
 exec --no-startup-id /usr/libexec/gsd-xsettings
-exec --no-startup-id xmodmap ~/.Xmodmap
+exec --no-startup-id /home/luis/.config/i3/keyboard-setup.sh
 exec --no-startup-id systemctl --user stop pipewire-pulse.socket && systemctl --user stop pipewire-pulse.service && systemctl --user start pipewire-pulse.socket && systemctl --user start pipewire-pulse.service
 
 

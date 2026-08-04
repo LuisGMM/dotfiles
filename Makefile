@@ -82,6 +82,7 @@ i3:
 	sudo apt install i3 i3blocks brightnessctl maim xclip copyq xdotool blueman lm-sensors -y && \
 	sudo usermod -aG video $$USER && \
 	cp -r ./.config/i3 ~/.config && \
+	cp ./.Xmodmap ~/.Xmodmap && \
 	cp -r ./.config/i3status ~/.config && \
 	cp -r ./.config/i3blocks ~/.config && \
 	chmod +x ~/.config/i3blocks/scripts/* && \
