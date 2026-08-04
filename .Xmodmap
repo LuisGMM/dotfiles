@@ -124,7 +124,7 @@ keycode 130 = Hangul NoSymbol Hangul
 keycode 131 = Hangul_Hanja NoSymbol Hangul_Hanja
 keycode 132 =
 keycode 133 = Super_L NoSymbol Super_L
-keycode 134 = Super_R NoSymbol Super_R
+keycode 134 = ISO_Level3_Shift NoSymbol ISO_Level3_Shift
 keycode 135 = Menu NoSymbol Menu
 keycode 136 = Cancel NoSymbol Cancel
 keycode 137 = Redo NoSymbol Redo
@@ -246,3 +246,16 @@ keycode 252 = XF86BrightnessAuto NoSymbol XF86BrightnessAuto
 keycode 253 = XF86DisplayOff NoSymbol XF86DisplayOff
 keycode 254 = XF86WWAN NoSymbol XF86WWAN
 keycode 255 = XF86RFKill NoSymbol XF86RFKill
+
+! AltGr (nivel 3 de us(intl)) vive en la tecla Super derecha: ver keycode 134
+! arriba. El teclado ZMK no emite RALT (keycode 108), asi que sin esto el nivel 3
+! no tenia ninguna tecla fisica que lo activara (mod5 solo contenia <LVL3>,
+! keycode 92, que este teclado no tiene). i3 usa Mod1, asi que Super_R esta libre.
+! Da: AltGr+n=n~, AltGr+/=?inv, AltGr+1=!inv, AltGr+vocal=acentuada, AltGr+5=EUR
+!
+! El movimiento mod4 -> mod5 NO puede vivir en este fichero: xmodmap agrupa todas
+! las operaciones de modificadores de un fichero en un unico X_SetModifierMapping,
+! que es invalido mientras el keycode 134 esta en mod4 y entrando en mod5 a la vez
+! (BadValue, exit 1) -> se perderian las correcciones ZMK de arriba. Va como dos
+! 'xmodmap -e' secuenciales en ~/.config/i3/keyboard-setup.sh, que es quien aplica
+! este fichero (lo lanza ~/.config/i3/config).
