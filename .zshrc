@@ -78,7 +78,7 @@ plugins=(
 
 source $ZSH/oh-my-zsh.sh
 
-# Use TAB to accept suggestions
+# Bind Tab key to accept autosuggestion
 bindkey '^ ' autosuggest-accept
 
 
@@ -109,24 +109,102 @@ bindkey '^ ' autosuggest-accept
 # alias ohmyzsh="mate ~/.oh-my-zsh"
 #
 
-# Alias for docker-compose. It overrides the command for a calculator or something, but who cares.
-alias dc='docker-compose'
+# Alias for docker-compose
+alias dc='COMPOSE_BAKE=true docker compose -f docker-compose.local.yaml'
 
 # Alias to copy to clipboard
 # usage:
 alias c='xclip -sel c'
 
-# Alias for fuzzy finding folders in some directories and chanding to the directory
-alias sd='cd $(find /media/luis/exOS/GitHub -type d \( -path "*__py*" -o -path "*/.*" -o -path "*venv/*" \) -prune -o -print | fzf -e)'
-alias nsd='nvim $(find /media/luis/exOS/GitHub -type d \( -path "*__py*" -o -path "*/.*" -o -path "*venv/*" \) -prune -o -print | fzf -e)'
+# --- Búsqueda difusa: sd / nsd / sf / nsf ---------------------------------
+# Antes recorrían el árbol entero en cada invocación (~1 s con 434k ficheros).
+# Ahora leen una lista cacheada (~5 ms) que se regenera sola: al usarse si ya
+# está vieja, y siempre en segundo plano después, para que la próxima sea
+# instantánea. fd es marginalmente más rápido que find, pero lo que quita el
+# segundo de espera es la caché, no la herramienta.
 
-# Alias for fuzzy finding files in some directories and chanding to the parent directory
-# where the file is
-alias sf='cd $(find /media/luis/exOS/GitHub ~/Downloads -type f -exec dirname {} \+ | fzf)'
-alias nsf='nvim $(find /media/luis/exOS/GitHub ~/Downloads -type f | fzf)'
+SEARCH_ROOTS=("$HOME/GitHub")                 # sd busca aquí
+SEARCH_FILE_ROOTS=("$HOME/GitHub" "$HOME/Downloads")
+SEARCH_CACHE_TTL=600                          # segundos antes de regenerar
+SEARCH_EXCLUDES=(node_modules __pycache__ .git venv .venv env dist build
+                 .next .nuxt .cache .pytest_cache .mypy_cache coverage vendor
+                 .dart_tool codelabs 'GitHub.parcial' '*.desconectado')
 
-export PYTHONPATH=${PYTHONPATH}:/media/luis/exOS/GitHub/ruit_backend/ruit_back/:/usr/lib/python3/dist-packages/:/usr/local/lib/python3/dist-packages/:~/.local/bin
+_SD_CACHE="$HOME/.cache/sd-dirs"
+_SF_CACHE="$HOME/.cache/sf-files"
+_SEARCH_FD=$(command -v fdfind || command -v fd)
+
+_search_refresh() {                           # regenera ambas cachés
+    [ -n "$_SEARCH_FD" ] || return 1
+    local ex=() e
+    for e in "${SEARCH_EXCLUDES[@]}"; do ex+=(-E "$e"); done
+    mkdir -p "$HOME/.cache"
+    "$_SEARCH_FD" --type d "${ex[@]}" . "${SEARCH_ROOTS[@]}" >"$_SD_CACHE.tmp" 2>/dev/null \
+        && mv "$_SD_CACHE.tmp" "$_SD_CACHE"
+    "$_SEARCH_FD" --type f "${ex[@]}" . "${SEARCH_FILE_ROOTS[@]}" >"$_SF_CACHE.tmp" 2>/dev/null \
+        && mv "$_SF_CACHE.tmp" "$_SF_CACHE"
+}
+
+_search_ensure() {                            # $1 = fichero de caché
+    if [ ! -s "$1" ] || [ $(( $(date +%s) - $(stat -c %Y "$1" 2>/dev/null || echo 0) )) -gt "$SEARCH_CACHE_TTL" ]; then
+        printf '\033[2m(actualizando índice…)\033[0m\n' >&2
+        _search_refresh
+    fi
+}
+
+_search_bg_refresh() { ( _search_refresh & ) >/dev/null 2>&1 }
+
+sd() {  # saltar a un directorio
+    _search_ensure "$_SD_CACHE"
+    local d; d=$(fzf -e <"$_SD_CACHE") || return
+    _search_bg_refresh
+    cd "$d"
+}
+nsd() { # abrir un directorio en nvim
+    _search_ensure "$_SD_CACHE"
+    local d; d=$(fzf -e <"$_SD_CACHE") || return
+    _search_bg_refresh
+    nvim "$d"
+}
+sf() {  # saltar al directorio de un fichero
+    _search_ensure "$_SF_CACHE"
+    local f; f=$(fzf <"$_SF_CACHE") || return
+    _search_bg_refresh
+    cd "$(dirname "$f")"
+}
+nsf() { # abrir un fichero en nvim
+    _search_ensure "$_SF_CACHE"
+    local f; f=$(fzf <"$_SF_CACHE") || return
+    _search_bg_refresh
+    nvim "$f"
+}
+sdr() { _search_refresh && echo "índice: $(wc -l <"$_SD_CACHE") dirs, $(wc -l <"$_SF_CACHE") ficheros" }
+
+export PYTHONPATH="${PYTHONPATH}:/home/luis/GitHub/ruit_backend/ruit_back"          
 # For flutter packages or something
 export PATH="$PATH":"$HOME/.pub-cache/bin"
 
+## [Completion]
+## Completion scripts setup. Remove the following line to uninstall
+[[ -f /home/luis/.dart-cli-completion/zsh-config.zsh ]] && . /home/luis/.dart-cli-completion/zsh-config.zsh || true
+## [/Completion]
+
+export PATH="/home/luis/.shorebird/bin:$PATH"
+export JAVA_HOME=/usr/bin/java
+
+export PATH=${PATH}:/home/luis/Android/Sdk/platform-tools:/home/luis/.local/bin
+
+
 eval $(thefuck --alias)
+
+export NVM_DIR="$HOME/.nvm"
+[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm
+[ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
+
+
+export CLAUDE_CODE_MAX_OUTPUT_TOKENS=128000
+source ~/.nvm/nvm.sh
+
+
+# Worktrees en ext4: NTFS tumbó la máquina 3 veces (jul-ago 2026)
+export RUIT_ROOT=/home/luis/GitHub

@@ -365,10 +365,10 @@ exec --no-startup-id xsetroot -solid "#000000"
 # exec --no-startup-id i3-msg 'exec /usr/bin/github-desktop'
 # # exec --no-startup-id i3-msg 'exec i3-sensible-terminal'
 
-# exec --no-startup-id i3-msg 'workspace 8; exec i3-sensible-terminal -e "cd /media/luis/exOS/GitHub/ruit_backend && nvim . && zsh"'
-# exec --no-startup-id i3-msg 'workspace 8; exec i3-sensible-terminal -e "cd /media/luis/exOS/GitHub/ruit_frontend/ruit && sleep 0.3 && nvim . && zsh"'
-# exec --no-startup-id i3-msg 'workspace 9; exec i3-sensible-terminal -e "cd /media/luis/exOS/GitHub/ruit_backend && dc up -d && dc logs -f && zsh"'
-# exec --no-startup-id i3-msg 'workspace 9; exec i3-sensible-terminal -e "cd /media/luis/exOS/GitHub/ruit_frontend/ruit && sleep 0.3 && flutter emulators --launch Medium_Phone_API_31 && sleep 12 && flutter run && zsh"'
+# exec --no-startup-id i3-msg 'workspace 8; exec i3-sensible-terminal -e "cd /home/luis/GitHub/ruit_backend && nvim . && zsh"'
+# exec --no-startup-id i3-msg 'workspace 8; exec i3-sensible-terminal -e "cd /home/luis/GitHub/ruit_frontend/ruit && sleep 0.3 && nvim . && zsh"'
+# exec --no-startup-id i3-msg 'workspace 9; exec i3-sensible-terminal -e "cd /home/luis/GitHub/ruit_backend && dc up -d && dc logs -f && zsh"'
+# exec --no-startup-id i3-msg 'workspace 9; exec i3-sensible-terminal -e "cd /home/luis/GitHub/ruit_frontend/ruit && sleep 0.3 && flutter emulators --launch Medium_Phone_API_31 && sleep 12 && flutter run && zsh"'
 
 exec --no-startup-id i3-msg 'workspace 8; exec i3-sensible-terminal -e "tmux new-session -s my_session '~/.tmux/plugins/tmux-resurrect/scripts/restore.sh'"'
 

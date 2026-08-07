@@ -12,10 +12,78 @@ telescope.load_extension('git_worktree')
 local Hooks = require('git-worktree.hooks')
 local config = require('git-worktree.config')
 
+-- ============================================================================
+-- LSP URI rewriting for git worktrees
+-- Pyright follows the .git file reference back to main repo, causing gd to
+-- open files in main repo instead of worktree. This handler rewrites URIs.
+-- ============================================================================
+local main_repo_path = '/home/luis/GitHub/ruit_backend'
+local current_worktree_path = nil
+
+-- Wrap vim.lsp.buf.definition to rewrite URIs before opening
+local original_lsp_definition = vim.lsp.buf.definition
+vim.lsp.buf.definition = function(opts)
+	if not current_worktree_path then
+		return original_lsp_definition(opts)
+	end
+
+	-- Custom handler that rewrites URIs and jumps to location
+	local custom_handler = function(err, result, ctx, cfg)
+		if err then
+			vim.notify('LSP error: ' .. tostring(err), vim.log.levels.ERROR)
+			return
+		end
+		if not result or vim.tbl_isempty(result) then
+			vim.notify('No definition found', vim.log.levels.INFO)
+			return
+		end
+
+		local function rewrite_uri(uri)
+			if uri and uri:find(main_repo_path, 1, true) then
+				return uri:gsub(main_repo_path, current_worktree_path)
+			end
+			return uri
+		end
+
+		-- Handle both single result and array of results
+		local locations = vim.islist(result) and result or { result }
+		for _, loc in ipairs(locations) do
+			if loc.uri then loc.uri = rewrite_uri(loc.uri) end
+			if loc.targetUri then loc.targetUri = rewrite_uri(loc.targetUri) end
+		end
+
+		-- Jump to the first location (or show picker if multiple)
+		if #locations == 1 then
+			local loc = locations[1]
+			local uri = loc.uri or loc.targetUri
+			local range = loc.range or (loc.targetSelectionRange or loc.targetRange)
+			if uri then
+				local path = vim.uri_to_fname(uri)
+				vim.cmd('edit ' .. vim.fn.fnameescape(path))
+				if range and range.start then
+					vim.api.nvim_win_set_cursor(0, { range.start.line + 1, range.start.character })
+				end
+			end
+		else
+			vim.fn.setqflist({}, ' ', { title = 'LSP Definitions', items = vim.lsp.util.locations_to_items(locations, 'utf-8') })
+			vim.cmd('copen')
+		end
+	end
+
+	local params = vim.lsp.util.make_position_params(0, 'utf-8')
+	vim.lsp.buf_request(0, 'textDocument/definition', params, custom_handler)
+end
+
 -- Hook al cambiar de worktree: actualiza el buffer actual
 Hooks.register(Hooks.type.SWITCH, function(path, prev_path)
 	vim.notify('Switched to worktree: ' .. path)
 	Hooks.builtins.update_current_buffer_on_switch(path, prev_path)
+	-- Update worktree path for LSP URI rewriting
+	if path == main_repo_path or path:match('/ruit_backend$') then
+		current_worktree_path = nil -- In main repo, no rewriting needed
+	else
+		current_worktree_path = path
+	end
 	vim.schedule(function()
 		pcall(vim.cmd, 'Gitsigns refresh')
 	end)
@@ -113,13 +181,13 @@ vim.keymap.set('n', '<Leader>wt', function()
 	}):find()
 end, { desc = 'Switch worktree (C-d=delete, C-n=create)' })
 
--- Create worktree: select branch -> creates in /media/luis/exOS/GitHub/worktrees/<branch>/backend
+-- Create worktree: select branch -> creates in /home/luis/GitHub/worktrees/<branch>/backend
 local function create_worktree_custom()
 	local actions = require('telescope.actions')
 	local action_state = require('telescope.actions.state')
 	local git_worktree = require('git-worktree')
 
-	local worktree_base = '/media/luis/exOS/GitHub/worktrees'
+	local worktree_base = '/home/luis/GitHub/worktrees'
 
 	require('telescope.builtin').git_branches({
 		attach_mappings = function(_, map)

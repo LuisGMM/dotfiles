@@ -24,7 +24,7 @@ require("telescope").setup({
 			"%.pub%-cache/.*",
 			"ruit/android/app/.cxx/*",
 			-- django static files --
-			"/media/luis/exOS/GitHub/ruit_backend/ruit_back/static",
+			"/home/luis/GitHub/ruit_backend/ruit_back/static",
 			"ruit_back/static/.*",
 			"uv.lock",
 		},
