@@ -1,6 +1,14 @@
 # i3blocks config - whisper-dictation + system metrics
 
-# Claude activos
+# Conversaciones de Claude que te esperan: "● bloqueadas ⏳ esperando input".
+# Clic izquierdo = ir a la más urgente. Oculto si no hay nada.
+#
+# scripts/claude NO está en este repo a propósito: lo instala
+# ruit-claude-config/plugins/ruit-core/claude-tmux/install.sh, y es un wrapper
+# de tres líneas sobre ~/.local/bin/claude-count — el mismo contador que pinta
+# la status bar de tmux. Tenerlo aquí también significaría dos copias del
+# recuento, y la que nadie mira acaba siendo la equivocada: la versión anterior
+# contaba ventanas "TID-*" y respondió 0 durante meses sin que nada fallara.
 [claude]
 command=~/.config/i3blocks/scripts/claude
 interval=5
@@ -45,6 +53,11 @@ interval=5
 [disk]
 command=~/.config/i3blocks/scripts/disk
 interval=30
+
+# Writeback atascado (oculto salvo problema) - ver atasco ntfs3 del 2026-08-06
+[writeback]
+command=~/.config/i3blocks/scripts/writeback
+interval=10
 
 # Temperatura NVMe
 [ssd]

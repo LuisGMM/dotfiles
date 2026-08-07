@@ -1,0 +1,21 @@
+#!/bin/bash
+# Vigila el patron del atasco de writeback del 2026-08-06: dirty alto + writeback parado.
+# El flusher de ntfs3 murio con err=556 y dejo 277 MB de paginas sucias sin drenar; como
+# superaban vm.dirty_bytes, balance_dirty_pages bloqueo a todo escritor del sistema.
+# Sin salida = bloque oculto: solo aparece cuando hay problema.
+LIMIT_B=$(cat /proc/sys/vm/dirty_bytes 2>/dev/null || echo 0)
+[ "$LIMIT_B" -eq 0 ] && exit 0        # modo ratio, no aplica
+
+DIRTY_KB=$(awk '/^Dirty:/{print $2}' /proc/meminfo)
+WB_KB=$(awk '/^Writeback:/{print $2}' /proc/meminfo)
+PCT=$(( DIRTY_KB * 100 / (LIMIT_B / 1024) ))
+
+if [ "$PCT" -ge 60 ] && [ "$WB_KB" -eq 0 ]; then
+    echo "WB ATASCADO ${PCT}%"
+    echo "WB!"
+    echo "#FF0000"
+elif [ "$PCT" -ge 80 ]; then
+    echo "WB ${PCT}%"
+    echo "WB ${PCT}%"
+    echo "#FFFF00"
+fi
