@@ -11,8 +11,11 @@ Config file and steps to install stuff in a debian/ubuntu based system.
 ```
 
 It links each file into `$HOME`, moves what was there to `~/.dotfiles-backup/<date>/`, and installs oh-my-zsh, the
-zsh and tmux plugins and the nvim plugins if they are missing. It needs no sudo and can be run again at any time.
+zsh and tmux plugins and the nvim plugins if they are missing. It needs no sudo for that and can be run again at any time.
 The nvim plugins need nvim 0.11 or newer; the 0.9.5 that Ubuntu 24.04 ships is too old.
+
+`--server` also runs `server.sh`: dark theme and terminal profile (`server.dconf`), Fira Mono, the programs I use and the
+Claude plugins, MCPs, skills and settings (`claude-settings.json`). The programs need a `sudo` that asks no password.
 
 What belongs only to the laptop lives in `.config/i3/laptop.conf`, `.config/zsh/laptop.zsh` and the `i3blocks` scripts
 that `--server` does not link. The shared files load them if they exist.
