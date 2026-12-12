@@ -29,7 +29,7 @@ neovim:
 		pip install mypy flake8 isort pycln autoflake8 autoimport autopep8 && \
 		mkdir -p ~/.config/nvim && \
 		touch ~/.config/nvim/init.lua && \
-		cp -r ./.config/nvim ~/.config && \
+		cp -r --remove-destination ./.config/nvim ~/.config && \
 		rm -r ~/.config/nvim/after/ && \
 		rm ~/.config/nvim/lua/initializer/colorscheme.lua  && \
 		touch ~/.config/nvim/lua/initializer/colorscheme.lua
@@ -81,12 +81,7 @@ i3:
 	@sudo apt update && \
 	sudo apt install i3 i3blocks brightnessctl maim xclip copyq xdotool blueman lm-sensors -y && \
 	sudo usermod -aG video $$USER && \
-	cp -r ./.config/i3 ~/.config && \
-	cp ./.Xmodmap ~/.Xmodmap && \
-	cp -r ./.config/i3status ~/.config && \
-	cp -r ./.config/i3blocks ~/.config && \
-	chmod +x ~/.config/i3blocks/scripts/* && \
-	cp ./.config/gtk-3.0/settings.ini ~/.config/gtk-3.0/settings.ini && \
+	./install.sh --laptop && \
 	gsettings set org.gnome.desktop.interface color-scheme prefer-dark
 
 
@@ -124,10 +119,7 @@ notion:
 zsh:
 	@sudo apt install zsh curl -y && \
 		chsh -s $$(which zsh) && \
-		sh -c "$$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" && \
-		sudo git clone https://github.com/zsh-users/zsh-autosuggestions $${ZSH_CUSTOM:-~/.oh-my-zsh/custom}/plugins/zsh-autosuggestions && \
-		sudo git clone https://github.com/zsh-users/zsh-syntax-highlighting.git $${ZSH_CUSTOM:-~/.oh-my-zsh/custom}/plugins/zsh-syntax-highlighting && \
-		cp ./.zshrc ~/.zshrc
+		./install.sh --laptop
 
 .PHONY: docker
 docker:

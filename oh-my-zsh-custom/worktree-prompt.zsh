@@ -1,23 +1,30 @@
 # Worktree indicator for prompt
-# Uses precmd hook to add indicator AFTER theme sets PROMPT
+# Shows branch name on the left when in a worktree
 
 _worktree_info() {
     local wt_path=$(git rev-parse --git-dir 2>/dev/null)
     if [[ "$wt_path" == *"/worktrees/"* ]]; then
-        local task_id=$(echo "$wt_path" | grep -oP 'worktrees/\K[^/]+')
-        echo "%{$fg[yellow]%}[wt:$task_id]%{$reset_color%}"
+        local branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
+        echo "%{$fg[yellow]%}[wt:$branch]%{$reset_color%} "
     fi
 }
 
-# Use RPROMPT for worktree indicator (right side of prompt)
-# This is cleaner and doesn't interfere with theme's PROMPT
+# Store original PROMPT from theme (runs once after theme loads)
+_WT_ORIGINAL_PROMPT=""
+
 precmd_worktree() {
+    # Save original PROMPT on first run
+    if [[ -z "$_WT_ORIGINAL_PROMPT" ]]; then
+        _WT_ORIGINAL_PROMPT="$PROMPT"
+    fi
+
     local wt=$(_worktree_info)
     if [[ -n "$wt" ]]; then
-        RPROMPT="$wt"
+        PROMPT="$wt$_WT_ORIGINAL_PROMPT"
     else
-        RPROMPT=""
+        PROMPT="$_WT_ORIGINAL_PROMPT"
     fi
+    RPROMPT=""
 }
 
 # Add to precmd hooks

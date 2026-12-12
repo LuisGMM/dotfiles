@@ -29,6 +29,8 @@ vim.g.ale_linters = {
 	typescript = {
 		"eslint",
 	},
+	-- prose, not code: markdownlint only ever emitted MD013/MD012 noise
+	markdown = {},
 }
 
 vim.g.ale_fixers = {
@@ -65,7 +67,7 @@ vim.g.ale_fixers = {
 		"trim_whitespace", -- Remove all trailing whitespace characters at the end of every line.
 	},
 	markdown = {
-		"textlint",
+		-- "textlint", -- needs a .textlintrc; without one it errors out and ALE drops the result
 		"remove_trailing_lines",
 		"trim_whitespace",
 	},

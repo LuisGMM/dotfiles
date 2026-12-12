@@ -19,3 +19,11 @@ set -u
 xmodmap ~/.Xmodmap
 xmodmap -e "remove mod4 = ISO_Level3_Shift"
 xmodmap -e "add mod5 = ISO_Level3_Shift"
+
+# Chrome (y Electron) guardan su propia copia del keymap via xkbcommon y no se
+# enteran de los cambios de xmodmap hasta reiniciarse o hasta un
+# XkbNewKeyboardNotify (p. ej. al reenchufar el teclado). Releer el keymap
+# actual y volver a subirlo tal cual dispara ese evento sin cambiar nada.
+km=$(mktemp --suffix=.xkb)
+xkbcomp -w0 "$DISPLAY" "$km" && xkbcomp -w0 "$km" "$DISPLAY"
+rm -f "$km"

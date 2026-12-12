@@ -1,0 +1,37 @@
+#!/bin/bash
+# Bloque TAPA: que pasa si cierras la tapa. "duerme" suspende, "sigue" no.
+# Clic izquierdo alterna.
+#
+# Wrapper fino sobre ~/.local/bin/tapa a proposito, por lo mismo que scripts/claude
+# lo es sobre claude-count: el inhibidor, el pidfile y la senal viven en un solo
+# sitio, porque la segunda copia del estado acaba siendo la que miente.
+
+TAPA="$HOME/.local/bin/tapa"
+
+# Sin el script no hay nada que togglear: cantarlo en gris, como hace FAN
+# cuando le falta el modulo, en vez de pintar un boton que no hace nada.
+if [ ! -x "$TAPA" ]; then
+    echo "TAPA N/A"
+    echo "TAPA N/A"
+    echo "#888888"
+    exit 0
+fi
+
+# i3blocks reejecuta el bloque justo despues del clic, asi que lo que se pinta
+# abajo ya es el estado nuevo: no hace falta adivinarlo.
+[ "$BLOCK_BUTTON" = "1" ] && "$TAPA" toggle >/dev/null 2>&1
+
+if [ "$("$TAPA" status)" = "on" ]; then
+    # Ambar suave, el mismo de chatwoot y claude: este estado conviene recordarlo
+    # (el portatil no se suspende ni en la mochila) pero no es una alarma, asi
+    # que avisa sin robar la vista como harian el cian o el rojo.
+    echo "TAPA sigue ↑"
+    echo "TAPA sigue"
+    echo "#e5c07b"
+else
+    # Sin color a proposito: es lo que pasa el 99% del tiempo y no merece foco,
+    # igual que la hora y el volumen, que tampoco lo llevan. La flecha basta
+    # para marcar que es clicable.
+    echo "TAPA duerme ↑"
+    echo "TAPA duerme"
+fi

@@ -94,13 +94,7 @@ local servers = {
 	--     }
 	--   }
 	-- },
-	pyright = {
-		python = {
-			analysis = {
-				diagnosticMode = "workspace",
-			},
-		},
-	},
+	pyright = {},
 	-- pylyzer = {},
 	lua_ls = {
 		Lua = {

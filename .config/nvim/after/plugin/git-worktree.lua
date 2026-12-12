@@ -17,7 +17,8 @@ local config = require('git-worktree.config')
 -- Pyright follows the .git file reference back to main repo, causing gd to
 -- open files in main repo instead of worktree. This handler rewrites URIs.
 -- ============================================================================
-local main_repo_path = '/home/luis/GitHub/ruit_backend'
+local ruit_root = vim.env.RUIT_ROOT or (vim.env.HOME .. '/RUIT')
+local main_repo_path = ruit_root .. '/ruit_backend'
 local current_worktree_path = nil
 
 -- Wrap vim.lsp.buf.definition to rewrite URIs before opening
@@ -181,13 +182,13 @@ vim.keymap.set('n', '<Leader>wt', function()
 	}):find()
 end, { desc = 'Switch worktree (C-d=delete, C-n=create)' })
 
--- Create worktree: select branch -> creates in /home/luis/GitHub/worktrees/<branch>/backend
+-- Create worktree: select branch -> creates in $RUIT_ROOT/worktrees/<branch>/backend
 local function create_worktree_custom()
 	local actions = require('telescope.actions')
 	local action_state = require('telescope.actions.state')
 	local git_worktree = require('git-worktree')
 
-	local worktree_base = '/home/luis/GitHub/worktrees'
+	local worktree_base = ruit_root .. '/worktrees'
 
 	require('telescope.builtin').git_branches({
 		attach_mappings = function(_, map)
