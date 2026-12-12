@@ -1,0 +1,25 @@
+[org/gnome/desktop/interface]
+color-scheme='prefer-dark'
+gtk-theme='Adwaita-dark'
+icon-theme='Papirus-Dark'
+
+[org/gnome/terminal/legacy]
+default-show-menubar=false
+headerbar=@mb false
+theme-variant='dark'
+
+[org/gnome/terminal/legacy/keybindings]
+toggle-menubar='F10'
+
+[org/gnome/terminal/legacy/profiles:]
+default='122f6c73-320e-457d-8cb1-53daa54d0e4d'
+list=['b1dcc9dd-5262-4d8d-a863-c897e6d979b9', '122f6c73-320e-457d-8cb1-53daa54d0e4d']
+
+[org/gnome/terminal/legacy/profiles:/:122f6c73-320e-457d-8cb1-53daa54d0e4d]
+background-transparency-percent=100
+font='Fira Mono 12'
+scrollback-lines=500000
+scrollbar-policy='always'
+use-theme-transparency=false
+use-transparent-background=true
+visible-name='Dev'

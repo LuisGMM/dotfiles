@@ -64,3 +64,6 @@ if command -v nvim >/dev/null && [ ! -d "$HOME/.local/share/nvim/site/pack/packe
   timeout 600 nvim --headless --noplugin -c 'autocmd User PackerComplete quitall' >/dev/null 2>&1 ||
     echo "nvim plugins failed: run :PackerSync inside nvim" >&2
 fi
+
+# Last, so a program that does not install never leaves the links half done.
+[ "$1" != --server ] || ./server.sh

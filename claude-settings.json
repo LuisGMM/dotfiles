@@ -1,0 +1,20 @@
+{
+  "cleanupPeriodDays": 365,
+  "permissions": {
+    "deny": [
+      "Skill(mattpocock-skills:diagnosing-bugs)",
+      "Skill(mattpocock-skills:pr)",
+      "Skill(mattpocock-skills:code-review)",
+      "Skill(mattpocock-skills:tdd)"
+    ]
+  },
+  "language": "Español",
+  "effortLevel": "xhigh",
+  "tui": "fullscreen",
+  "autoCompactEnabled": false,
+  "voice": { "enabled": true, "mode": "hold" },
+  "voiceEnabled": true,
+  "switchModelsOnFlag": true,
+  "remoteControlAtStartup": false,
+  "agentPushNotifEnabled": true
+}
