@@ -1,5 +1,12 @@
 # i3blocks config - whisper-dictation + system metrics
 
+# A block shows only if its script is installed: install.sh --server skips the laptop ones.
+command=s=~/.config/i3blocks/scripts/$BLOCK_NAME; [ ! -x "$s" ] || exec "$s"
+
+# Conversaciones de Chatwoot esperando respuesta
+[chatwoot]
+interval=5
+
 # Conversaciones de Claude que te esperan: "● bloqueadas ⏳ esperando input".
 # Clic izquierdo = ir a la más urgente. Oculto si no hay nada.
 #
@@ -10,17 +17,14 @@
 # recuento, y la que nadie mira acaba siendo la equivocada: la versión anterior
 # contaba ventanas "TID-*" y respondió 0 durante meses sin que nada fallara.
 [claude]
-command=~/.config/i3blocks/scripts/claude
 interval=5
 
 # Estado dictado
 [dictation]
-command=~/.config/i3blocks/scripts/dictation
 interval=1
 
 # Volumen
 [volume]
-command=~/.config/i3blocks/scripts/volume
 interval=1
 
 # --- Cluster termico: CPU / FAN / GPU juntos a proposito ---
@@ -29,57 +33,56 @@ interval=1
 
 # CPU (uso + temperatura)
 [cpu]
-command=~/.config/i3blocks/scripts/cpu
 interval=2
 
 # Ventiladores (clic izquierdo = maximo)
 [fan]
-command=~/.config/i3blocks/scripts/fan
 interval=2
 
 # GPU (VRAM + temperatura)
 [gpu]
-command=~/.config/i3blocks/scripts/gpu
 interval=5
 
 # --- Resto de recursos ---
 
 # Memoria
 [memory]
-command=~/.config/i3blocks/scripts/memory
 interval=5
 
 # Disco
 [disk]
-command=~/.config/i3blocks/scripts/disk
 interval=30
 
 # Writeback atascado (oculto salvo problema) - ver atasco ntfs3 del 2026-08-06
 [writeback]
-command=~/.config/i3blocks/scripts/writeback
 interval=10
 
 # Temperatura NVMe
 [ssd]
-command=~/.config/i3blocks/scripts/ssd
 interval=10
 
 # --- Conectividad y energia ---
 
 # WiFi
 [wifi]
-command=~/.config/i3blocks/scripts/wifi
 interval=5
 
 # Ethernet
 [ethernet]
-command=~/.config/i3blocks/scripts/ethernet
 interval=5
 
 # Bateria
 [battery]
-command=~/.config/i3blocks/scripts/battery
 interval=10
+
+# Tapa: al cerrarla el equipo "duerme" o "sigue". Clic izquierdo alterna.
+# Sin color en "duerme" a proposito: es el 99% del tiempo y no debe robar foco.
+# El interval es largo porque el estado solo cambia cuando lo cambias tu: la
+# senal RTMIN+10 que manda `tapa` repinta al instante, viniera el cambio del
+# clic o de la CLI.
+[tapa]
+interval=30
+signal=10
 
 # Fecha y hora
 [time]

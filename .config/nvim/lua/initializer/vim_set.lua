@@ -58,4 +58,4 @@ vim.opt.scrolloff = 10
 vim.opt.updatetime = 50
 --
 
-vim.g.clipboard = unamedplus
+vim.opt.clipboard = 'unnamedplus'

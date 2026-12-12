@@ -3,6 +3,20 @@
 
 Config file and steps to install stuff in a debian/ubuntu based system.
 
+## Link the config files
+
+```bash
+./install.sh --laptop   # everything
+./install.sh --server   # a remote Ubuntu desktop: no lock, power keys, fans, battery, GPU, wifi, dictation or monitors
+```
+
+It links each file into `$HOME`, moves what was there to `~/.dotfiles-backup/<date>/`, and installs oh-my-zsh, the
+zsh and tmux plugins and the nvim plugins if they are missing. It needs no sudo and can be run again at any time.
+The nvim plugins need nvim 0.11 or newer; the 0.9.5 that Ubuntu 24.04 ships is too old.
+
+What belongs only to the laptop lives in `.config/i3/laptop.conf`, `.config/zsh/laptop.zsh` and the `i3blocks` scripts
+that `--server` does not link. The shared files load them if they exist.
+
 ## Use Makefile to cook the meat
 
 To be able to run make and its commands make sure to have installed these:
@@ -49,7 +63,7 @@ To use i3, you can install it with `make i3`, can log out and, at the time to
 login, click on the settings wheel and select i3.
 Also, to change the appearance to a black theme use `lxappearance`.
 
-This also deploys the `i3blocks` status bar (`.config/i3blocks`), whose blocks
+This also runs `./install.sh --laptop`, which links the `i3blocks` status bar (`.config/i3blocks`), whose blocks
 show CPU/GPU temperatures, fan RPM and NVMe temperature. It adds you to the
 `video` group, which the fan button below needs.
 
