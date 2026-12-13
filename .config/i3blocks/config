@@ -86,5 +86,5 @@ signal=10
 
 # Fecha y hora
 [time]
-command=date '+%Y-%m-%d %H:%M:%S'
+command=date '+%Y-%m-%d W%V %H:%M:%S'
 interval=1
