@@ -11,7 +11,7 @@ try() { # runs it quietly; what it said is kept only if it fails
 }
 
 packages=(
-  zathura zathura-pdf-poppler mpv gimp apktool mitmproxy lm-sensors rename virtualenv yq sox thefuck
+  zathura zathura-pdf-poppler mpv gimp apktool mitmproxy lm-sensors rename virtualenv yq sox
   papirus-icon-theme gnome-themes-extra dconf-cli jq
 )
 mapfile -t packages < <(for p in "${packages[@]}"; do dpkg -s "$p" >/dev/null 2>&1 || echo "$p"; done)
@@ -44,6 +44,8 @@ export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=/run/user
 try dconf load / <"$repo/server.dconf"
 
 command -v uv >/dev/null && [ ! -x "$HOME/.local/bin/cswap" ] && try uv tool install claude-swap
+# The thefuck of Ubuntu 24.04 does not start: it needs a module that Python 3.12 took out.
+command -v uv >/dev/null && [ ! -x "$HOME/.local/bin/thefuck" ] && try uv tool install --python 3.11 thefuck
 command -v npm >/dev/null && [ ! -x "$HOME/.local/bin/ccusage" ] && try npm install -g --prefix "$HOME/.local" ccusage
 
 if command -v claude >/dev/null; then
