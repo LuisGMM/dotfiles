@@ -1,0 +1,10 @@
+[Unit]
+Description=Lends the workstation the battery, the wifi and the dictation of this laptop
+
+[Service]
+ExecStart=%h/.config/i3/laptop-link lend
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

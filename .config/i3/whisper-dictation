@@ -144,6 +144,28 @@ def is_valid_transcription(text: str) -> bool:
     return True
 
 
+# ─── Escritura ────────────────────────────────────────────────────────────────
+def _in_workstation() -> bool:
+    """La ventana activa es la pantalla del servidor (el visor DCV)."""
+    window = subprocess.run(["xdotool", "getactivewindow"], capture_output=True, text=True).stdout.strip()
+    wm_class = subprocess.run(["xprop", "-id", window, "WM_CLASS"], capture_output=True, text=True).stdout
+    return "dcvviewer" in wm_class.lower()
+
+
+def write_text(text: str) -> None:
+    """Escribe donde está el cursor. En el servidor lo escribe él: el visor pierde acentos y eñes."""
+    if _in_workstation():
+        command = ["ssh", "-o", "BatchMode=yes", "-o", "ControlMaster=auto", "-o", "ControlPersist=300",
+                   "-o", "ControlPath=~/.ssh/dictation-%C", "workstation", ".config/i3/laptop-link", "type"]
+        done = subprocess.run(command, input=text, text=True, capture_output=True)
+        if done.returncode == 0:
+            return
+        logging.error(f"No se pudo escribir en el servidor: {done.stderr.strip()}")
+        notify("No llega al servidor", text[:80], urgency="critical")
+        return
+    subprocess.run(["xdotool", "type", "--delay", "0", "--clearmodifiers", text], check=False)
+
+
 # ─── Transcripción ────────────────────────────────────────────────────────────
 def _transcribe_segment(model, speech: bytearray, history: str) -> str:
     """Transcribe un segmento de audio. Devuelve texto escrito (para history)."""
@@ -194,10 +216,7 @@ def _transcribe_segment(model, speech: bytearray, history: str) -> str:
             text += " "
             logging.info(f"[{detected_lang}] {text.strip()}")
             notify("Escribiendo", text.strip()[:80], urgency="low")
-            subprocess.run(
-                ["xdotool", "type", "--delay", "0", "--clearmodifiers", text],
-                check=False,
-            )
+            write_text(text)
             return text
         else:
             logging.info(f"Texto descartado tras filtrado: '{text}'")
