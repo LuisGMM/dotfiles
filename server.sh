@@ -13,13 +13,19 @@ try() { # runs it quietly; what it said is kept only if it fails
 packages=(
   zathura zathura-pdf-poppler mpv gimp apktool mitmproxy lm-sensors rename virtualenv yq sox
   papirus-icon-theme gnome-themes-extra dconf-cli jq
+  libreoffice obs-studio flatpak
 )
 mapfile -t packages < <(for p in "${packages[@]}"; do dpkg -s "$p" >/dev/null 2>&1 || echo "$p"; done)
 if ! sudo -n true 2>/dev/null; then
   echo "sudo asks for a password, so these are left out: ${packages[*]:-nothing} glow"
 else
   [ ${#packages[@]} = 0 ] || { echo "installing ${packages[*]}"; try sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y "${packages[@]}"; }
-  [ -x /snap/bin/glow ] || try sudo snap install glow
+  for app in glow slack discord telegram-desktop postman 'code --classic'; do
+    [ -x "/snap/bin/${app%% *}" ] || try sudo snap install $app # unquoted: some bring an option
+  done
+  try sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+  notion=com.notion.app.desktop.notion
+  flatpak info "$notion" >/dev/null 2>&1 || try sudo flatpak install -y --noninteractive flathub "$notion"
 fi
 
 # The terminal profile asks for Fira Mono, which Ubuntu 24.04 does not package.
