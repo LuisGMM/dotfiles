@@ -89,6 +89,12 @@ interval=10
 interval=30
 signal=10
 
+# Clic = entrar en la workstation o ir a su ventana; clic derecho = salir. Dentro de ella, su nombre.
+[workstation-enter]
+command=PATH="$HOME/.local/bin:$PATH"; ! command -v workstation-enter >/dev/null || workstation-enter --block
+markup=pango
+interval=2
+
 # Fecha y hora
 [time]
 command=date '+%Y-%m-%d W%V %H:%M:%S'
