@@ -63,6 +63,11 @@ interval=10
 
 # --- Conectividad y energia ---
 
+# Por donde sale el navegador del servidor: tu wifi o la nube. Clic = cambiar. Oculto en el portatil.
+[workstation-wifi]
+command=! command -v workstation-wifi >/dev/null || workstation-wifi block
+interval=3
+
 # WiFi
 [wifi]
 interval=5

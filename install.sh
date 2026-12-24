@@ -13,10 +13,12 @@ shared=(
 )
 laptop=(
   .Xmodmap .config/zsh/laptop.zsh .config/gtk-3.0/settings.ini .config/i3status/config
-  .config/i3/{laptop.conf,whisper-dictation}
+  .config/i3/{laptop.conf,laptop-link,whisper-dictation} .config/systemd/user/laptop-link.service
   .config/i3/{choose_session,keyboard-setup,script_xrandr,toggle-keyboard,toggle-monitors}.sh
   .config/i3blocks/scripts/{battery,dictation,fan,gpu,gpu-daemon,ssd,tapa,wifi}
 )
+
+server=(.config/i3/{server.conf,laptop-link})
 
 link() { # <path in the repo> [path in $HOME]
   local src="$repo/$1" rel="${2:-$1}"
@@ -39,7 +41,7 @@ clone() { # <GitHub repo> <path in $HOME>
 }
 
 case "${1:-}" in
-  --server) files=("${shared[@]}") ;;
+  --server) files=("${shared[@]}" "${server[@]}") ;;
   --laptop) files=("${shared[@]}" "${laptop[@]}") ;;
   *) echo "Usage: ./install.sh --server | --laptop" >&2; exit 2 ;;
 esac
@@ -57,6 +59,11 @@ link oh-my-zsh-custom/worktree-prompt.zsh .oh-my-zsh/custom/worktree-prompt.zsh
 # One link per file, so what programs write beside them stays out of the repo.
 while read -r file; do files+=("$file"); done < <(find .config/nvim -type f ! -name packer_compiled.lua | sort)
 for file in "${files[@]}"; do link "$file"; done
+if [ "$1" = --server ]; then # these three blocks show what the laptop sends
+  for block in battery wifi dictation; do link .config/i3/laptop-link ".config/i3blocks/scripts/$block"; done
+else
+  systemctl --user enable --now laptop-link.service
+fi
 
 # --noplugin: after/plugin needs the plugins this first start installs.
 if command -v nvim >/dev/null && [ ! -d "$HOME/.local/share/nvim/site/pack/packer" ]; then

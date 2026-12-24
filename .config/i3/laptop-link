@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# What only the laptop has, lent to the workstation I work on in full screen: battery, wifi and dictation (its GPU).
+#   laptop-link lend          on the laptop, all the time (laptop-link.service)
+#   laptop-link take          on the workstation, at the other end of `lend`
+#   laptop-link order toggle  on the workstation: a key for whisper-dictation on the laptop
+#   laptop-link type          on the workstation: writes in its focused window what comes in
+#   laptop-link               on the workstation: a block of i3blocks, named by BLOCK_NAME
+set -uo pipefail
+state="$HOME/.cache/laptop-link" me=.config/i3/laptop-link
+fresh() { [ -n "$(find "$1" -newermt '-20 seconds' 2>/dev/null)" ]; }
+
+case "${1:-block}" in
+  lend)
+    while :; do
+      while :; do
+        for block in battery wifi dictation; do
+          printf '%s\t%s\n' "$block" "$("$HOME/.config/i3blocks/scripts/$block" 2>/dev/null | paste -sd '\t')"
+        done
+        sleep 3
+      done |
+        ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 workstation "$me" take |
+        while read -r order; do
+          case "$order" in toggle | stop | unload) "$HOME/.config/i3/whisper-dictation" "$order" & ;; esac
+        done
+      sleep 5
+    done
+    ;;
+  take)
+    mkdir -p "$state"
+    [ -p "$state/orders" ] || mkfifo "$state/orders"
+    # Open both ways, so that it neither ends nor blocks when nobody is writing.
+    cat <>"$state/orders" &
+    trap 'kill %1; rm -f "$state"/{battery,wifi,dictation}' EXIT
+    while IFS=$'\t' read -r block text; do
+      case "$block" in battery | wifi | dictation) printf '%s\n' "${text//$'\t'/$'\n'}" >"$state/$block" ;; esac
+    done
+    ;;
+  order)
+    if fresh "$state/battery"; then echo "$2" 1<>"$state/orders"
+    else notify-send 'Dictation' 'The laptop is not connected'; fi
+    ;;
+  type)
+    # Over SSH there is no screen: the desktop left where it is.
+    eval "$(systemctl --user show-environment | grep -E '^(DISPLAY|XAUTHORITY)=' | sed 's/^/export /')"
+    # xdotool lends a free key to each letter that the keyboard lacks, and loses some: here they have their own, two to a
+    # key because there are few free.
+    keys="$(xmodmap -pke)"
+    if ! grep -q 'ntilde Ntilde' <<<"$keys"; then
+      mapfile -t free < <(awk 'NF == 3 {print $2}' <<<"$keys")
+      i=0
+      while read -r pair; do
+        [ -n "${free[i]:-}" ] || break
+        echo "keycode ${free[i++]} = $pair"
+      done <<'PAIRS' | xmodmap -
+ntilde Ntilde
+aacute Aacute
+eacute Eacute
+iacute Iacute
+oacute Oacute
+uacute Uacute
+questiondown exclamdown
+udiaeresis Udiaeresis
+EuroSign masculine
+ccedilla Ccedilla
+agrave egrave
+ellipsis ordfeminine
+endash emdash
+leftdoublequotemark rightdoublequotemark
+guillemotleft guillemotright
+PAIRS
+    fi
+    exec xdotool type --delay 2 --clearmodifiers --file -
+    ;;
+  block) ! fresh "$state/$BLOCK_NAME" || cat "$state/$BLOCK_NAME" ;;
+esac
